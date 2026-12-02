@@ -1222,3 +1222,62 @@ def test_csv_extension_in_upper_case_is_accepted(admin_client: TestClient, sessi
 
     assert response["success"] is True, response
     assert session.exec(select(Dataset)).one().name == "TEST_20200101_20200102"
+
+
+DATE_FORMAT_CSV = b"Start;End;ben-Value;ben-Flag\n2023-05-17 09:30:01;;0.5;0\n"
+
+
+def _import_with_date_format(client: TestClient, date_format: str):
+    return client.post(
+        "/Import/ImportCSV",
+        files={"csvFile": ("TEST_20200101_20200102.csv", DATE_FORMAT_CSV, "text/csv")},
+        data={"dateFormat": date_format},
+    )
+
+
+@pytest.mark.parametrize("date_format", ["YYYY-mm-dd HH:MM:SS", "dd.mm.yyyy"])
+def test_import_rejects_date_format_without_codes(
+    admin_client: TestClient, session: Session, date_format: str
+):
+    response = _import_with_date_format(admin_client, date_format)
+    assert response.status_code == 400
+    assert "use Python codes starting with %" in response.json()["message"]
+    assert session.exec(select(Dataset)).first() is None
+
+
+@pytest.mark.parametrize(
+    "date_format, message",
+    [
+        ("%Y-%M-%d %H:%M:%S", "%M used more than once (%m is the month, %M the minute)"),
+        ("%d.%m.%Y %d:%M", "%d used more than once."),
+    ],
+)
+def test_import_rejects_code_used_twice(
+    admin_client: TestClient, session: Session, date_format: str, message: str
+):
+    """pandas fails with a regular expression error on these, which gave a 500."""
+    response = _import_with_date_format(admin_client, date_format)
+    assert response.status_code == 400
+    assert message in response.json()["message"]
+    assert session.exec(select(Dataset)).first() is None
+
+
+def test_literal_percent_is_not_a_code_used_twice(
+    admin_client: TestClient, session: Session
+):
+    response = _import_with_date_format(admin_client, "%Y-%m-%d %H:%M:%S%%%%")
+    # Passes the check: then fails reading the file (no %% in it), not with a 500
+    assert response.status_code == 400
+    assert "used more than once" not in response.json()["message"]
+
+
+def test_date_format_checked_after_the_rights(station_user: TestClient):
+    """A user without the right for the station is told so, whatever the format."""
+    response = station_user.post(
+        "/Import/ImportCSV",
+        files={"csvFile": ("OTHER_20200101_20200102.csv", DATE_FORMAT_CSV, "text/csv")},
+        data={"dateFormat": "YYYY-mm-dd"},
+    )
+    assert response.status_code == 403
+    # The station's check, not the one of the import right
+    assert "station 'OTHER'" in response.json()["message"]

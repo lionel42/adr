@@ -89,6 +89,29 @@ def _parse_csv(data: BytesIO, date_format: str) -> tuple[pd.DataFrame, pd.DataFr
     return df, df_flags
 
 
+def _check_date_format(date_format: str) -> None:
+    """Refuse (ValueError) a date format which can't read the file:
+    - without % codes (e.g. 'YYYY-mm-dd'): the error when reading the file doesn't
+      say the format is wrong
+    - with a code twice (e.g. '%Y-%M-%d %H:%M', %M for the month): pandas fails
+      with an error about its regular expression (a 500)"""
+    if "%" not in date_format:
+        raise ValueError(
+            f"Invalid date format '{date_format}': use Python codes starting with "
+            "%, e.g. '%Y-%m-%d %H:%M:%S' for 2023-05-17 09:30:01 (see the custom "
+            "format link for all codes)."
+        )
+    # (%% is a literal %, not a code)
+    codes = re.findall(r"%(.)", date_format.replace("%%", ""))
+    repeated = sorted({code for code in codes if codes.count(code) > 1})
+    if repeated:
+        hint = " (%m is the month, %M the minute)" if {"m", "M"} & set(repeated) else ""
+        raise ValueError(
+            f"Invalid date format '{date_format}': "
+            f"{', '.join('%' + code for code in repeated)} used more than once{hint}."
+        )
+
+
 def _check_header_and_rows(header: str, rows: list[str]) -> None:
     """Refuse (ValueError) a CSV file without the Start and End columns (named as
     avoca reads them) or without data rows, which avoca would fail on."""
@@ -206,6 +229,8 @@ def import_csv(
         dataset_date = parse_date(dataset_date, "dataset date")
         revision_date = parse_date(revision_date, "revision date")
 
+        # After the checks of the request (file name, rights): about the contents
+        _check_date_format(dateFormat)
         contents = csvFile.file.read()
         data = BytesIO(contents)
         df, df_flags = _parse_csv(data, dateFormat)
