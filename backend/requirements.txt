@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+sqlmodel
+pymysql
+python-multipart
+jinja2
+python-dateutil
+itsdangerous
+cryptography
+avoca>=0.23.0
+pandas>=3,<4
+PyYAML
+ebas-io
+# Temporary fix for ebas io
+six
+markdown

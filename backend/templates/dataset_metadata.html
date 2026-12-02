@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="/css/DatasetMetadata.css" />
+{% endblock %}
+
+{% block library_styles %}
+<link rel="stylesheet" href="/lib/jQueryUI/jquery-ui.min.css" />
+{% endblock %}
+
+{% block scripts %}
+<!-- jQuery UI: the autocomplete of the suggestions -->
+<script src="/lib/jQueryUI/jquery-ui.min.js"></script>
+<script src="/js/MetadataSuggestions.js"></script>
+<script src="/js/DatasetMetadata.js"></script>
+{% endblock %}
+
+{% block body %}
+<h2>Manage</h2>
+{% include "_manage_tabs.html" %}
+<p><a href="/Manage">&larr; Back to the datasets</a></p>
+<h3>Dataset metadata <small class="text-muted" id="DatasetTitle"></small></h3>
+<p>
+  The metadata written in the header of the NAS files of this dataset. Field names
+  and value formats are the ones of EBAS NAS files (values are checked with ebas-io
+  when saving). Fields marked with * are needed for a NAS file.
+</p>
+<div id="ReadOnlyNote" class="alert alert-secondary accessNote" role="note" style="display: none"></div>
+<div id="MissingPanel" class="alert alert-warning" style="display: none"></div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h4 class="card-title">Persons and organization</h4>
+    <p class="text-muted small">
+      Persons and institutions are managed in the <a href="/Manage/People" target="_blank">People</a>
+      and <a href="/Manage/Institutions" target="_blank">Institutions</a> tabs (reload this page
+      after adding some). Without organization, the institution of the station is used.
+    </p>
+    <div class="mb-3">
+      <label for="OrganizationSelect" class="form-label">Organization *</label>
+      <select class="form-select" id="OrganizationSelect"></select>
+    </div>
+    <div class="row">
+      <div class="col-md-6 mb-3">
+        <label class="form-label">Originators *</label>
+        <ol id="OriginatorList" class="personList"></ol>
+        <select class="form-select editOnly" id="OriginatorAdd"></select>
+      </div>
+      <div class="col-md-6 mb-3">
+        <label class="form-label">Submitters *</label>
+        <ol id="SubmitterList" class="personList"></ol>
+        <select class="form-select editOnly" id="SubmitterAdd"></select>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h4 class="card-title">Station metadata</h4>
+    <p class="text-muted small">
+      Name, coordinates, GAW id... of the station, the same for all its datasets:
+      <a id="StationMetadataLink" href="#">edit them in Manage &rarr; Stations</a>.
+    </p>
+    <dl class="row mb-0" id="StationValues"></dl>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h4 class="card-title">Global metadata</h4>
+    <table class="table table-sm metadataTable" id="GlobalTable">
+      <thead><tr><th>Field</th><th>Value</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="d-flex flex-wrap gap-2 editOnly">
+      <select class="form-select fieldSelect" id="GlobalFieldSelect"></select>
+      <button type="button" class="btn btn-outline-primary" onclick="AddGlobalField()" title="Add the field">+</button>
+      <button type="button" class="btn btn-outline-secondary" onclick="AddRequiredFields()">Add all required fields</button>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h4 class="card-title">Metadata of single columns</h4>
+    <p class="text-muted small">Values for one data column, replacing the global value for it (e.g. a detection limit).</p>
+    <table class="table table-sm metadataTable" id="ColumnTable">
+      <thead><tr><th>Column</th><th>Field</th><th>Value</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="d-flex flex-wrap gap-2 editOnly">
+      <select class="form-select columnSelect" id="ColumnSelect"></select>
+      <select class="form-select fieldSelect" id="ColumnFieldSelect"></select>
+      <button type="button" class="btn btn-outline-primary" onclick="AddColumnField()" title="Add the field">+</button>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <h4 class="card-title">QA blocks</h4>
+    <p class="text-muted small">
+      Quality assurance measures the data took part in (intercomparison, audit...),
+      written as QA1, QA2... in the NAS file. The measure ID comes from the EBAS list.
+      A block of a single column can override a global block for that column: fill in
+      only what differs (e.g. the bias of the component). Empty fields are not written.
+    </p>
+    <div id="QaBlocks"></div>
+    <div class="editOnly">
+      <button type="button" class="btn btn-outline-primary" onclick="AddQaBlock()">Add QA block</button>
+    </div>
+  </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3 editOnly">
+  <button type="button" class="btn btn-primary" onclick="SaveMetadata()">Save</button>
+  <span class="ms-4">Copy from another dataset of the station:</span>
+  <select class="form-select copyDatasetSelect" id="CopyDatasetSelect"></select>
+  <button type="button" class="btn btn-outline-secondary" onclick="CopyFromDataset()">Copy</button>
+</div>
+{% endblock %}

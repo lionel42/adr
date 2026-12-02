@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title }} - Empa.QATool</title>
+
+  <script>
+    // The theme before the page draws (no white flash): the choice saved in the
+    // settings menu, else the computer's setting. site.js keeps it up to date.
+    (function () {
+      var choice = null;
+      try { choice = localStorage.getItem("theme"); } catch (e) {}
+      var dark = choice === "dark" ||
+        (choice !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
+    })();
+  </script>
+  <link rel="stylesheet" href="/lib/bootstrap/css/bootstrap.min.css" />
+  <link rel="stylesheet" href="/lib/bootstrap-icons/bootstrap-icons.min.css" />
+  <!-- Stylesheets of libraries some pages use, before site.css which adapts them -->
+  {% block library_styles %}{% endblock %}
+  <link rel="stylesheet" href="/css/site.css" />
+  {% block styles %}{% endblock %}
+</head>
+<body class="bg-body-tertiary">
+  <nav class="navbar navbar-expand-lg">
+    <div class="container">
+      <div class="navbar-header">
+        <a href="/Home/Index" class="navbar-brand">
+          <img class="logoForLight" src="/images/2000px-Logo_Empa.svg.png" alt="Empa" />
+          <img class="logoForDark" src="/images/Logo_Empa_light.png" alt="Empa" />
+        </a>
+      </div>
+      <!-- Opens the menu on narrow screens, where it is collapsed -->
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#MainMenu" aria-controls="MainMenu" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="navbar-collapse collapse" id="MainMenu">
+        <ul class="navbar-nav me-auto">
+          {% if can_qa %}
+          <li class="nav-item"><a class="nav-link" href="/QuickStart">Quick start</a></li>
+          <li class="nav-item"><a class="nav-link" href="/QATool">QA tool</a></li>
+          <li class="nav-item"><a class="nav-link" href="/ExportData">Export</a></li>
+          {% endif %}
+          {% if can_import %}
+          <li class="nav-item"><a class="nav-link" href="/Import">Import</a></li>
+          {% endif %}
+          {% if is_authenticated %}
+          <li class="nav-item"><a class="nav-link" href="/Manage">Manage</a></li>
+          {% endif %}
+        </ul>
+      </div>
+      <!-- Help (also for signed-out users), then the user's menu or signing in -->
+      <div class="d-flex align-items-center gap-2 navbarRight">
+      <!-- Settings: the theme -->
+      <div class="dropdown">
+        <button type="button" class="btn btn-outline-secondary" id="SettingsMenuButton" data-bs-toggle="dropdown" aria-expanded="false" title="Settings" aria-label="Settings">
+          <i class="bi bi-gear"></i>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="SettingsMenuButton">
+          <li><h6 class="dropdown-header">Theme</h6></li>
+          <li><button type="button" class="dropdown-item themeChoice" data-theme="auto"><i class="bi bi-circle-half"></i> Automatic</button></li>
+          <li><button type="button" class="dropdown-item themeChoice" data-theme="light"><i class="bi bi-sun"></i> Light</button></li>
+          <li><button type="button" class="dropdown-item themeChoice" data-theme="dark"><i class="bi bi-moon-stars"></i> Dark</button></li>
+          <li><span class="dropdown-item-text small text-body-secondary">Automatic follows your computer's setting.</span></li>
+        </ul>
+      </div>
+      <a class="btn btn-outline-secondary" href="/Help" title="Help">
+        <i class="bi bi-question-circle"></i><span class="d-none d-md-inline"> Help</span>
+      </a>
+      {% if is_authenticated %}
+      <!-- The user's menu: their account and signing out -->
+      <div class="dropdown loggedIn">
+        <button type="button" class="btn btn-outline-secondary dropdown-toggle" id="UserMenuButton" data-bs-toggle="dropdown" aria-expanded="false" title="Your account">
+          <i class="bi bi-person"></i> {{ username }}
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="UserMenuButton">
+          <li><a class="dropdown-item" href="/Authenticate/Account">Account</a></li>
+          <li><hr class="dropdown-divider" /></li>
+          <li><button type="submit" form="SignOutForm" class="dropdown-item">Sign out</button></li>
+        </ul>
+        <!-- Sign out is a POST (state-changing requests are never GET, see CSRF check) -->
+        <form id="SignOutForm" method="post" action="/Authenticate/SignOut"></form>
+      </div>
+      {% else %}
+      <a class="btn btn-primary" href="/Authenticate/SignIn">Sign in</a>
+      {% endif %}
+      </div>
+    </div>
+  </nav>
+
+  <div class="container body-content">
+    <!-- Messages of the pages and the server float here (CtlMessageRenderer) -->
+    <div id="MessageContainer"></div>
+    {% block body %}{% endblock %}
+    <hr />
+    <footer>
+      <p>&copy; 2026 - Empa</p>
+    </footer>
+  </div>
+
+  <script src="/lib/jQuery/jquery-3.6.0.min.js"></script>
+  <!-- Bootstrap with Popper (dropdowns, tooltips) -->
+  <script src="/lib/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="/js/Dialogs.js"></script>
+  <script src="/lib/js-cookie/js.cookie.min.js"></script>
+  <script src="/js/site.js"></script>
+  <script src="/js/Controls/BaseControl.js"></script>
+  <script src="/js/Controls/CtlLoading.js"></script>
+  <script src="/js/Controls/CtlMessageRenderer.js"></script>
+  <script src="/js/Controls/CtlDatasetsRepository.js"></script>
+  {% block scripts %}{% endblock %}
+  <script>
+    $(function () {
+      {% block messages %}{% endblock %}
+    });
+  </script>
+</body>
+</html>

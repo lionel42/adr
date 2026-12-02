@@ -1,0 +1,18 @@
+.metadataTable td {
+    vertical-align: middle;
+}
+
+.metadataTable td:first-child {
+    width: 30%;
+}
+
+.fieldSelect,
+.columnSelect,
+.copyDatasetSelect {
+    width: auto;
+    max-width: 400px;
+}
+
+.personList {
+    min-height: 1.5em;
+}

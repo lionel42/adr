@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_messages.html" import show_message %}
+
+{% block body %}
+<h2>Account</h2>
+
+
+<h3>User information</h3>
+<table class="table table-sm">
+  <tbody>
+    <tr>
+      <th scope="row">Username</th>
+      <td>{{ account.username }}</td>
+    </tr>
+    <tr>
+      <th scope="row">Admin</th>
+      <td>{{ 'Yes' if 'Admin' in account.roles else 'No' }}</td>
+    </tr>
+    <tr>
+      <th scope="row">Created</th>
+      <td>{{ account.created_at[:10] if account.created_at else '-' }}</td>
+    </tr>
+  </tbody>
+</table>
+
+<h4>My details</h4>
+{% if person %}
+<p>
+  {{ person.first_name }} {{ person.last_name }}{% if person.email %}, {{ person.email }}{% endif %}{% if institution %} ({{ institution }}){% endif %}.
+  <a href="/Manage/People">Edit in Manage &rarr; People</a>
+</p>
+{% else %}
+<p>
+  No details yet. Add your name, email, ORCID and institution on the
+  <a href="/Manage/People">Manage &rarr; People</a> to be named as originator or submitter of datasets.
+</p>
+{% endif %}
+
+<h4>Station rights</h4>
+{% if 'Admin' in account.roles %}
+<p class="text-muted">Admins have all rights on every station.</p>
+{% endif %}
+{% if account.station_access %}
+<table class="table table-striped table-sm">
+  <thead>
+    <tr>
+      <th>Station</th>
+      <th>Rights</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for access in account.station_access %}
+    <tr>
+      <td>{{ access.station }}</td>
+      <td>{{ access.permissions|join(', ') }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No station rights assigned.</p>
+{% endif %}
+
+<hr />
+
+<h3>Change password</h3>
+<form action="/Authenticate/ChangePassword" method="post" role="form" class="form" id="changePasswordForm">
+  <div class="mb-3">
+    <label class="form-label" for="current_password">Current password</label>
+    <input type="password" class="form-control" name="current_password" id="current_password" autocomplete="current-password" maxlength="1024" required />
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="new_password">New password</label>
+    <input type="password" class="form-control" name="new_password" id="new_password" autocomplete="new-password" minlength="10" maxlength="1024" required />
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="confirm_password">Confirm new password</label>
+    <input type="password" class="form-control" name="confirm_password" id="confirm_password" autocomplete="new-password" minlength="10" maxlength="1024" required />
+  </div>
+  <button type="submit" class="btn btn-primary">Change password</button>
+</form>
+{% endblock %}
+
+{% block messages %}
+{% if password_changed %}{{ show_message("success", "Password changed.") }}{% endif %}
+{% if error_message %}{{ show_message("error", error_message) }}{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+{# Server messages (e.g. after a form was saved), shown like the messages of the
+   scripts (CtlMessageRenderer). Use in the page's messages block:
+   {% from "_messages.html" import show_message %}
+   {% block messages %}{% if saved %}{{ show_message("success", "Saved.") }}{% endif %}{% endblock %}
+   type: "success", "info", "warning" or "error" #}
+{% macro show_message(type, text) %}
+new CtlMessageRenderer("#MessageContainer", {{ type | tojson }}, {{ text | tojson }});
+{% endmacro %}

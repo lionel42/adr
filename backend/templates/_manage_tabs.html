@@ -1,0 +1,11 @@
+{# Sub-tabs of the Manage pages. Also gives the page's scripts the admin contacts. #}
+<ul class="nav nav-tabs mb-3">
+  {% for key, label, url in manage_tabs %}
+  <li class="nav-item">
+    <a class="nav-link{% if key == manage_tab %} active{% endif %}" href="{{ url }}">{{ label }}</a>
+  </li>
+  {% endfor %}
+</ul>
+<script>
+  window.adminContacts = {{ admin_contacts | tojson }};
+</script>

@@ -1,0 +1,33 @@
+# Keep secrets, local data and dev files out of the image (the Dockerfile does COPY . /app).
+# Runtime configuration is passed by docker-compose (env_file: .env), not baked in.
+
+# Secrets / local configuration
+.env
+.env.*
+!.env.example
+
+# Version control and editor files
+.git
+.gitignore
+.vscode
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python caches and virtual environments
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+
+# Docker files themselves
+Dockerfile
+**/Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# Dev documents
+*.drawio

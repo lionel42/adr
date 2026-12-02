@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_messages.html" import show_message %}
+
+{% block scripts %}
+<script src="/js/Authenticate.js"></script>
+{% endblock %}
+
+{% block body %}
+<h2>Sign in</h2>
+<p>Sign in with the account an administrator created for you.</p>
+
+
+<form action="/Authenticate/SignIn" method="post" role="form" class="form" id="loginForm">
+  <div class="d-grid gap-2">
+    <input type="hidden" name="ReturnUrl" id="CtlReturnUrl" />
+    <div>
+      <label class="visually-hidden" for="username">Username</label>
+      <input type="text" class="form-control" name="username" id="username" placeholder="Username" autocapitalize="none" maxlength="64" required>
+    </div>
+    <div>
+      <label class="visually-hidden" for="password">Password</label>
+      <input type="password" class="form-control" name="password" id="password" placeholder="Password" maxlength="1024" required>
+    </div>
+    <button type="submit" class="btn btn-primary">Sign in</button>
+    <div class="form-check">
+      <input type="checkbox" class="form-check-input" name="remember" id="remember">
+      <label class="form-check-label" for="remember">Remember me</label>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block messages %}
+{% if error_message %}{{ show_message("error", error_message) }}{% endif %}
+{% endblock %}

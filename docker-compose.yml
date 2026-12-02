@@ -1,0 +1,18 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: qa_tool_web
+    ports:
+      - "${QA_TOOL_WEB_PORT:-8001}:8000"
+    env_file:
+      - .env
+    environment:
+      # URL-encode special characters in DB_PASSWORD (e.g. @ -> %40)
+      QA_TOOL_DATABASE_URL: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT:-3306}/${DB_NAME}?charset=utf8mb4
+      QA_TOOL_SECRET_KEY: ${QA_TOOL_SECRET_KEY:?set QA_TOOL_SECRET_KEY in .env}
+    extra_hosts:
+      # lets DB_HOST=host.docker.internal reach a DB on the Docker host (Linux)
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

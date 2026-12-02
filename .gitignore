@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local configuration (copy .env.example to .env)
+.env
+
+# Local SQLite database
+qa_tool.db
+
+# Local editor settings
+.vscode/settings.json

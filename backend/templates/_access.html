@@ -1,0 +1,8 @@
+{# Note for what the user can't do, and whom to ask for access.
+   Import with context: {% from "_access.html" import access_note with context %} #}
+{% macro access_note(text) %}
+<div class="alert alert-secondary accessNote" role="note">
+  <i class="bi bi-lock-fill"></i> {{ text }}
+  To get access, contact an administrator{% if admin_contacts %}: {{ admin_contacts | join(", ") }}{% endif %}.
+</div>
+{% endmacro %}

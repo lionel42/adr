@@ -1,0 +1,283 @@
+/* The page (navigation bar and body) fills the window up to Bootstrap's largest
+   container width, instead of jumping between its fixed widths: the content (e.g.
+   the time series table) only scrolls when the window has no space left */
+.container {
+  max-width: 1320px;
+}
+
+/* Wrapping element */
+/* Set some basic padding to keep content from hitting the edges */
+.body-content {
+  padding-left: 10px;
+  padding-right: 10px;
+  padding-top: 20px;
+}
+
+/* Colors of our own elements that Bootstrap's theme variables don't cover */
+:root,
+[data-bs-theme="light"] {
+  --app-navbar-bg: #ccc;
+  --app-navbar-border: #444;
+}
+
+[data-bs-theme="dark"] {
+  --app-navbar-bg: #2b3035;
+  --app-navbar-border: #495057;
+}
+
+.navbar {
+  border-top: 1px var(--app-navbar-border) solid;
+  border-bottom: 1px var(--app-navbar-border) solid;
+  background-color: var(--app-navbar-bg);
+}
+
+/* The logo in the colors of the theme */
+.logoForDark,
+[data-bs-theme="dark"] .logoForLight {
+  display: none;
+}
+
+[data-bs-theme="dark"] .logoForDark {
+  display: inline;
+}
+
+#loginForm {
+  max-width: 500px;
+}
+
+
+/* Hide/rearrange for smaller screens */
+@media screen and (max-width: 767px) {
+  /* Hide captions */
+  .carousel-caption {
+    display: none;
+  }
+}
+
+.navbar-brand img {
+  height: 50px;
+}
+
+.propertyTitle {
+  font-weight: bold;
+  width: 150px;
+  vertical-align: top;
+}
+
+/* Loading animation */
+#divLoading {
+  display: none;
+  z-index: 2147483647;
+}
+
+#divLoading.show {
+  display: block;
+  position: fixed;
+  z-index: 2147483647;
+  background-image: url(/images/loading.gif);
+  background-color: #1a1f26;
+  opacity: 0.8;
+  background-repeat: no-repeat;
+  background-position: center;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  top: 0;
+}
+
+#loadinggif.show {
+  left: 50%;
+  top: 50%;
+  position: absolute;
+  z-index: 101;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  margin-top: -16px;
+}
+
+/* Messages of the pages and the server (CtlMessageRenderer), floating on top */
+#MessageContainer {
+  position: fixed;
+  top: 30px;
+  opacity: 0.9;
+  z-index: 99999;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Time series selector (CtlTimeseriesSelect); pages hide the columns they don't use.
+   Station codes and dates: as wide as their options; names: a fixed width */
+.stationSelect,
+.datasetSelect,
+.revisionSelect {
+  width: auto;
+}
+
+.substanceSelect,
+.variableSelect {
+  width: 150px;
+}
+
+/* Rows that can be moved (CtlTimeseriesSelect editableRows): drag the number */
+.timeseriesDragHandle {
+  cursor: grab;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.timeseriesDragHandle::before {
+  content: "\2807 ";
+  color: var(--bs-secondary-color);
+}
+
+tr.timeseriesRow.dragging {
+  opacity: 0.5;
+}
+
+/* Where the dragged row goes: a line above or below the row under the mouse */
+tr.timeseriesRow.dropBefore > td {
+  box-shadow: inset 0 2px 0 var(--bs-primary);
+}
+
+tr.timeseriesRow.dropAfter > td {
+  box-shadow: inset 0 -2px 0 var(--bs-primary);
+}
+
+.timeseriesRemove {
+  color: var(--bs-secondary-color);
+}
+
+/* The selects and the color input of a row: same height, aligned */
+select.stationSelect,
+select.datasetSelect,
+select.revisionSelect,
+select.substanceSelect,
+select.variableSelect,
+input.colorSelect {
+  box-sizing: border-box;
+  height: 28px;
+  vertical-align: middle;
+}
+
+/* The color of a time series: a rounded swatch in a frame like the selects' */
+input.colorSelect {
+  width: 36px;
+  padding: 3px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius-sm);
+  background-color: var(--bs-body-bg);
+  cursor: pointer;
+}
+
+input.colorSelect::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input.colorSelect::-webkit-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+
+input.colorSelect::-moz-color-swatch {
+  border: none;
+  border-radius: 3px;
+}
+
+.lockIndicator {
+  width: 24px;
+  text-align: center;
+}
+
+.lockIcon {
+  cursor: default;
+}
+
+/* Inputs with a dropdown of suggestions (MetadataSuggestions.js): the arrow of a select */
+.suggestInput {
+  padding-right: 2.25rem;
+  background-image: var(--bs-form-select-bg-img);
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px 12px;
+}
+
+.ui-autocomplete {
+  max-height: 300px;
+  max-width: min(700px, 90vw);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Above Bootstrap dialogs */
+  z-index: 2000;
+  padding: 0.25rem 0;
+  list-style: none;
+  background-color: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.25rem;
+  box-shadow: var(--bs-box-shadow);
+}
+
+.ui-autocomplete .ui-menu-item-wrapper {
+  display: block;
+  padding: 0.25rem 0.75rem;
+  color: var(--bs-body-color);
+  cursor: pointer;
+}
+
+/* EBAS's explanation of a suggested value, under it */
+.ui-autocomplete .suggestDesc {
+  display: block;
+  color: var(--bs-secondary-color);
+  font-size: 0.8em;
+  white-space: normal;
+}
+
+.ui-autocomplete .ui-state-active .suggestDesc {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.ui-autocomplete .ui-state-active {
+  color: #fff;
+  background-color: var(--bs-primary);
+  border: 0;
+  margin: 0;
+}
+
+/* Pikaday calendar (QA tool, flag date range) in the dark theme */
+[data-bs-theme="dark"] .pika-single {
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+  border-color: var(--bs-border-color);
+}
+
+[data-bs-theme="dark"] .pika-label,
+[data-bs-theme="dark"] .pika-button {
+  color: var(--bs-body-color);
+  background: var(--bs-tertiary-bg);
+}
+
+[data-bs-theme="dark"] .pika-prev,
+[data-bs-theme="dark"] .pika-next {
+  filter: invert(1);
+}
+
+/* The user guide on the help page (Markdown from docs/user-guide) */
+.userGuide {
+  max-width: 60rem;
+}
+
+.userGuide h2 {
+  font-size: 1.5rem;
+  margin-top: 2rem;
+}
+
+.userGuide h3 {
+  font-size: 1.2rem;
+  margin-top: 1.5rem;
+}
+
+.userGuide pre {
+  padding: 0.75rem;
+  background: var(--bs-secondary-bg);
+  border-radius: var(--bs-border-radius);
+}

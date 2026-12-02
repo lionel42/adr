@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="/css/Import.css" />
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/Controls/CtlImportDataset.js"></script>
+<script src="/js/Controls/CtlImportNewCsvData.js"></script>
+<script src="/js/Controls/CtlImportNewNasData.js"></script>
+<script src="/js/Import.js"></script>
+{% endblock %}
+
+{% block body %}
+<h2>Import data</h2>
+<p>Import datasets (CSV or NAS files), to check them in the QA tool or compare them with other datasets.</p>
+<ul class="nav nav-tabs" id="myTab" role="tablist"></ul>
+<div class="tab-content" id="myTabContent"></div>
+{% endblock %}

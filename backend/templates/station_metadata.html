@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_messages.html" import show_message %}
+{% from "_access.html" import access_note with context %}
+
+{% block library_styles %}
+<link rel="stylesheet" href="/lib/jQueryUI/jquery-ui.min.css" />
+{% endblock %}
+
+{% block scripts %}
+<!-- jQuery UI: the autocomplete of the suggestions -->
+<script src="/lib/jQueryUI/jquery-ui.min.js"></script>
+<script src="/js/MetadataSuggestions.js"></script>
+<script src="/js/StationMetadata.js"></script>
+{% endblock %}
+
+{% block body %}
+<h2>Manage</h2>
+{% include "_manage_tabs.html" %}
+<p><a href="/Manage/Stations">&larr; Back to the stations</a></p>
+<h3>Station metadata <small class="text-muted">{{ station.code }}</small></h3>
+<p>
+  The station fields of the NAS files of all datasets of this station. Values are
+  checked with ebas-io when saving; leave a field empty to not set it.
+</p>
+
+{% if not can_edit %}
+{{ access_note("Read-only: changing the station metadata needs the Import right on station " ~ station.code ~ ".") }}
+{% endif %}
+
+{% if can_edit %}
+<p>
+  <button type="button" class="btn btn-outline-secondary btn-sm" onclick="FillStationFromEbas()">Fill from EBAS</button>
+  <span class="text-muted small">Takes the values of the EBAS station list for {{ station.code }} (shipped with ebas-io).</span>
+</p>
+<div id="EbasStationNote" class="alert" role="status" style="display: none"></div>
+{% endif %}
+
+<form action="/Manage/SaveStationMetadata" method="post" id="StationMetadataForm" data-can-edit="{{ 'true' if can_edit else '' }}">
+  <input type="hidden" name="code" value="{{ station.code }}" />
+  <table class="table table-sm align-middle">
+    <thead><tr><th>Field</th><th>Value</th></tr></thead>
+    <tbody>
+      {% for field in fields %}
+      <tr>
+        <td class="w-25">
+          <label for="field_{{ field.key }}">{{ field.tag }}{% if field.required and not derived_platform %} *{% endif %}</label>
+        </td>
+        <td>
+          <input type="text" class="form-control form-control-sm{% if errors[field.key] %} is-invalid{% endif %}"
+                 id="field_{{ field.key }}" name="{{ field.key }}" value="{{ values.get(field.key, '') }}"
+                 {% if field.key == "platform_code" and derived_platform %}placeholder="Derived from the station code if empty"{% endif %}
+                 {% if not can_edit %}readonly{% endif %} />
+          {% if errors[field.key] %}<div class="invalid-feedback">{{ errors[field.key] }}</div>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if can_edit %}
+  <button type="submit" class="btn btn-primary">Save</button>
+  {% endif %}
+</form>
+{% endblock %}
+
+{% block messages %}
+{% if saved %}{{ show_message("success", "Station metadata saved.") }}{% endif %}
+{% if errors %}{{ show_message("error", "Some values are invalid, nothing was saved.") }}{% endif %}
+{% endblock %}

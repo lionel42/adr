@@ -1,0 +1,28 @@
+.colorSelect {
+  display: none;
+}
+
+.substanceSelect {
+  display: none;
+}
+
+.timeseriesNr {
+  display: none;
+}
+
+.box {
+  height: 200px;
+  width: 200px;
+  background-color: #666;
+  margin: 15px;
+  color: #eee;
+  cursor: pointer;
+  box-shadow: 5px 10px var(--bs-border-color);
+}
+
+.content {
+  position: relative;
+  top: 50%;
+  font-size: 16pt;
+  transform: translateY(-50%);
+}

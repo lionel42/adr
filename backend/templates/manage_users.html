@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% from "_messages.html" import show_message %}
+
+{% block body %}
+<h2>Manage</h2>
+{% include "_manage_tabs.html" %}
+<p>The users, their station rights, passwords and admin status.</p>
+
+
+<h3>Create new user</h3>
+<form action="/Authenticate/CreateUser" method="post" role="form" class="form" id="createUserForm">
+  <div class="mb-3">
+    <label class="form-label" for="username">Username</label>
+    <input type="text" class="form-control" name="username" autocapitalize="none" maxlength="64" required />
+    <div class="form-text">Stored in lowercase.</div>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="password">Password</label>
+    <input type="password" class="form-control" name="password" autocomplete="new-password" minlength="10" maxlength="1024" required />
+  </div>
+  <div class="form-check mb-3">
+    <input type="checkbox" class="form-check-input" name="is_admin_user" id="createAdminCheckbox" />
+    <label class="form-check-label" for="createAdminCheckbox">Admin user</label>
+    <div class="form-text">Admins bypass station permissions.</div>
+  </div>
+  <div class="form-text mb-3">New users get QA access to all stations by default. Adjust rights afterwards in "Edit user rights" below.</div>
+  <button type="submit" class="btn btn-primary">Create user</button>
+</form>
+
+<hr />
+
+<p>Stations are added and assigned to institutions in <a href="/Manage/Stations">Manage &rarr; Stations</a>.</p>
+
+<hr />
+
+<h3>Edit user rights</h3>
+<form action="/Authenticate/UpdateUserAccess" method="post" role="form" class="form" id="editUserForm" autocomplete="off">
+  <div class="mb-3">
+    <label class="form-label" for="userSelect">Select user</label>
+    <select class="form-select" id="userSelect" name="user_id" required>
+      <option value="">-- Select user --</option>
+      {% for user in users %}
+      <option value="{{ user.id }}">{{ user.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="mb-3">
+    <label>Station rights</label>
+    <div class="table-responsive">
+      <table class="table table-sm" id="editStationAccessTable">
+        <thead>
+          <tr>
+            <th>Station</th>
+            <th>All</th>
+            <th title="Allows reading the data of this station and adding comments">QA</th>
+            <th title="Allows importing new datasets for this station">Import</th>
+            <th title="Allows setting flags on this station's data and deleting one's own flags and comments">Flag</th>
+            <th title="Allows deleting and locking datasets of this station, and deleting anyone's flags and comments">Delete</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <input type="hidden" name="station_access" id="editStationAccessJson" value="[]" />
+  <button type="submit" class="btn btn-primary">Save rights</button>
+</form>
+
+<hr />
+
+<h3>Reset user password</h3>
+<form action="/Authenticate/ResetPassword" method="post" role="form" class="form" id="resetPasswordForm">
+  <div class="mb-3">
+    <label class="form-label" for="resetUserSelect">Select user</label>
+    <select class="form-select" id="resetUserSelect" name="user_id" required>
+      <option value="">-- Select user --</option>
+      {% for user in users %}{% if user.username != username %}
+      <option value="{{ user.id }}">{{ user.username }}</option>
+      {% endif %}{% endfor %}
+    </select>
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="reset_new_password">New password</label>
+    <input type="password" class="form-control" name="new_password" id="reset_new_password" autocomplete="new-password" minlength="10" maxlength="1024" required />
+  </div>
+  <div class="mb-3">
+    <label class="form-label" for="reset_confirm_password">Confirm new password</label>
+    <input type="password" class="form-control" name="confirm_password" id="reset_confirm_password" autocomplete="new-password" minlength="10" maxlength="1024" required />
+  </div>
+  <button type="submit" class="btn btn-primary">Reset password</button>
+</form>
+
+<hr />
+
+<h3>Set admin status</h3>
+<form action="/Authenticate/SetUserAdmin" method="post" role="form" class="form" id="setAdminForm" autocomplete="off">
+  <div class="mb-3">
+    <label class="form-label" for="adminUserSelect">Select user</label>
+    <select class="form-select" id="adminUserSelect" name="user_id" required>
+      <option value="">-- Select user --</option>
+      {% for user in users %}
+      <option value="{{ user.id }}">{{ user.username }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-check mb-3">
+    <input type="checkbox" class="form-check-input" name="is_admin_user" id="adminCheckbox" />
+    <label class="form-check-label" for="adminCheckbox">Admin user</label>
+    <div class="form-text">Admins bypass station permissions and can manage users. Changes apply at the user's next sign-in.</div>
+  </div>
+  <button type="submit" class="btn btn-primary">Save admin status</button>
+</form>
+
+<hr />
+
+<h3>Existing users</h3>
+<p class="text-muted small">
+  A deactivated user can't sign in and is signed out; their rights are kept for a
+  reactivation. To remove someone's access, deactivate them.
+</p>
+<table class="table table-striped table-sm">
+  <thead>
+    <tr>
+      <th>Username</th>
+      <th>Admin</th>
+      <th>Stations + rights</th>
+      <th>Active</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for user in users %}
+    <tr>
+      <td>{{ user.username }}</td>
+      <td>{{ 'Yes' if 'Admin' in user.roles else 'No' }}</td>
+      <td>
+        {% for access in user.station_access %}
+          <div>{{ access.station }}: {{ access.permissions|join(', ') }}</div>
+        {% endfor %}
+      </td>
+      <td>{{ 'Yes' if user.is_active else 'No' }}</td>
+      <td>
+        {% if user.username != username %}
+        <form action="/Authenticate/SetUserActive" method="post" class="m-0">
+          <input type="hidden" name="user_id" value="{{ user.id }}" />
+          <input type="hidden" name="active" value="{{ 'false' if user.is_active else 'true' }}" />
+          <button type="submit" class="btn btn-sm {{ 'btn-outline-danger' if user.is_active else 'btn-outline-success' }}">
+            {{ 'Deactivate' if user.is_active else 'Reactivate' }}
+          </button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<script>
+  var usersData = {{ users|tojson }};
+  var stationsData = {{ stations|tojson }};
+  var rights = ["qa", "import", "flag", "delete"];
+
+  function buildRightsCheckbox(value) {
+    var checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "right-select";
+    checkbox.checked = !!value;
+    return checkbox;
+  }
+
+  function renderAccessTable(tableBody, accessMap) {
+    tableBody.innerHTML = "";
+    stationsData.forEach(function (station) {
+      var row = document.createElement("tr");
+      var stationCell = document.createElement("td");
+      stationCell.textContent = station.code;
+      row.appendChild(stationCell);
+
+      var rightCheckboxes = [];
+
+      var allCell = document.createElement("td");
+      var allCheckbox = buildRightsCheckbox(false);
+      allCheckbox.className = "all-select";
+      allCheckbox.addEventListener("change", function () {
+        rightCheckboxes.forEach(function (checkbox) {
+          checkbox.checked = allCheckbox.checked;
+        });
+      });
+      allCell.appendChild(allCheckbox);
+      row.appendChild(allCell);
+
+      rights.forEach(function (right) {
+        var cell = document.createElement("td");
+        var checkbox = buildRightsCheckbox(accessMap[station.code] && accessMap[station.code].indexOf(right) !== -1);
+        checkbox.dataset.station = station.code;
+        checkbox.dataset.right = right;
+        checkbox.addEventListener("change", function () {
+          allCheckbox.checked = rightCheckboxes.every(function (item) {
+            return item.checked;
+          });
+        });
+        rightCheckboxes.push(checkbox);
+        cell.appendChild(checkbox);
+        row.appendChild(cell);
+      });
+
+      allCheckbox.checked = rightCheckboxes.every(function (item) {
+        return item.checked;
+      });
+
+      tableBody.appendChild(row);
+    });
+  }
+
+  function buildAccessPayload(tableBody) {
+    var access = {};
+    var checkboxes = tableBody.querySelectorAll(".right-select");
+    checkboxes.forEach(function (checkbox) {
+      var station = checkbox.dataset.station;
+      var right = checkbox.dataset.right;
+      if (!checkbox.checked) {
+        return;
+      }
+      if (!access[station]) {
+        access[station] = [];
+      }
+      access[station].push(right);
+    });
+
+    return Object.keys(access).map(function (station) {
+      return {
+        station: station,
+        permissions: access[station],
+      };
+    });
+  }
+
+  var editBody = document.querySelector("#editStationAccessTable tbody");
+  renderAccessTable(editBody, {});
+
+  document.getElementById("userSelect").addEventListener("change", function () {
+    var userId = this.value;
+    var user = usersData.find(function (item) { return String(item.id) === String(userId); });
+    var accessMap = {};
+    if (user && user.station_access) {
+      user.station_access.forEach(function (entry) {
+        accessMap[entry.station] = entry.permissions || [];
+      });
+    }
+    renderAccessTable(editBody, accessMap);
+  });
+
+  document.getElementById("adminUserSelect").addEventListener("change", function () {
+    var userId = this.value;
+    var user = usersData.find(function (item) { return String(item.id) === String(userId); });
+    document.getElementById("adminCheckbox").checked = !!(user && user.roles.indexOf("Admin") !== -1);
+  });
+
+  document.getElementById("editUserForm").addEventListener("submit", function () {
+    var payload = buildAccessPayload(editBody);
+    document.getElementById("editStationAccessJson").value = JSON.stringify(payload);
+  });
+</script>
+{% endblock %}
+
+{% block messages %}
+{% if user_created %}{{ show_message("success", "User created.") }}{% endif %}
+{% if updated %}{{ show_message("success", "Station rights saved.") }}{% endif %}
+{% if password_reset %}{{ show_message("success", "Password reset.") }}{% endif %}
+{% if admin_updated %}{{ show_message("success", "Admin status saved.") }}{% endif %}
+{% if active_updated %}{{ show_message("success", "User status saved.") }}{% endif %}
+{% if error_message %}{{ show_message("error", error_message) }}{% endif %}
+{% endblock %}

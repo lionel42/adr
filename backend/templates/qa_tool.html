@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="/css/QATool.css" />
+{% endblock %}
+
+{% block library_styles %}
+<link rel="stylesheet" href="/lib/pikaday/pikaday.css" />
+{% endblock %}
+
+{% block scripts %}
+<!-- Pikaday: the calendar of the "Flag date range" dialog -->
+<script src="/lib/pikaday/pikaday.js"></script>
+<script src="/lib/chartjs/chart-4.5.1.umd.min.js"></script>
+<script src="/lib/chartjs/luxon-3.7.2.min.js"></script>
+<script src="/lib/chartjs/chartjs-adapter-luxon-1.3.1.umd.min.js"></script>
+<script src="/lib/chartjs/hammer-2.0.8.min.js"></script>
+<script src="/lib/chartjs/chartjs-plugin-zoom-2.2.0.min.js"></script>
+<script src="/lib/chartjs/chartjs-chart-boxplot-4.4.5.umd.min.js"></script>
+<script src="/js/Controls/CtlEditComment.js"></script>
+<script src="/js/Controls/CtlTimeseriesSelect.js"></script>
+<script src="/js/Controls/CtlPlot.js"></script>
+<script src="/js/Controls/CtlScatterPlot.js"></script>
+<script src="/js/Controls/CtlDistributionPlot.js"></script>
+<script src="/js/Controls/CtlStackPlot.js"></script>
+<script src="/js/Controls/FlagOptions.js"></script>
+<script src="/js/Controls/CtlFlagData.js"></script>
+<script src="/js/Controls/CtlFlagDataRange.js"></script>
+<script src="/js/Controls/CtlFootprintPanel.js"></script>
+<script src="/js/Controls/CtlFlagFilters.js"></script>
+<script src="/js/Controls/CtlSelectedPointsPanel.js"></script>
+<script src="/js/PlottingUtils.js"></script>
+<script src="/js/QATool.js"></script>
+{% endblock %}
+
+{% block body %}
+<script>
+  // EBAS flag -> validity (V, I, M or H)
+  window.ebasFlagValidity = {{ flag_validity | tojson }};
+</script>
+<h2>QA tool</h2>
+<div class="row g-3 qaControls">
+  <div class="col-xl-9">
+    <div class="row g-3">
+      <div class="col-12">
+        <div class="card"><div class="card-body">
+          <h6 class="card-title">Time series</h6>
+          <div class="table-responsive"><table id="TimeseriesTable"></table></div>
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="addTimeseriesButton" title="Add a time series"
+                    onclick="timeSeriesSelectorInstance.AddRow(undefined, $('#CbxRenderAsScatter').prop('checked'))">
+              <i class="bi bi-plus-lg"></i> Add
+            </button>
+            <div class="ms-auto d-flex align-items-center gap-2">
+              <span id="LoadDataNote" class="small text-body-secondary" style="display: none">
+                The plots show other time series: load the data again.
+              </span>
+              <button type="button" class="btn btn-primary renderPlotsButton" onclick="RenderPlotsWrapper()" title="Load the data of these time series and plot it">Load data</button>
+            </div>
+          </div>
+        </div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+          <h6 class="card-title">Plots</h6>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="CbxRenderAsStack" checked>
+            <label class="form-check-label" for="CbxRenderAsStack">Stack plot</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="CbxRenderAsScatter" checked>
+            <label class="form-check-label" for="CbxRenderAsScatter">Scatter plot</label>
+          </div>
+          <div class="form-check" title="Render an additional stack plot showing precision and accuracy instead of values">
+            <input class="form-check-input" type="checkbox" id="CbxRenderPrecisionAndAccuracy">
+            <label class="form-check-label" for="CbxRenderPrecisionAndAccuracy">Precision and accuracy</label>
+          </div>
+          <div class="form-check" title="Render the distribution of the values of each time series, as violins or box plots">
+            <input class="form-check-input" type="checkbox" id="CbxRenderDistribution">
+            <label class="form-check-label" for="CbxRenderDistribution">Distribution</label>
+          </div>
+        </div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+          <h6 class="card-title">Plot options</h6>
+          <div class="form-check" title="Give each substance its own y-axis instead of sharing one">
+            <input class="form-check-input" type="checkbox" id="CbxRenderOnSeparateYAxis">
+            <label class="form-check-label" for="CbxRenderOnSeparateYAxis">Separate y-axis per substance</label>
+          </div>
+          <div class="form-check" title="Reverse the z-order series are drawn in, so the first selected time series is drawn on top">
+            <input class="form-check-input" type="checkbox" id="CbxInvertRenderingOrder">
+            <label class="form-check-label" for="CbxInvertRenderingOrder">Invert rendering order</label>
+          </div>
+          <div class="form-check" title="Disable the hover tooltips on the plots">
+            <input class="form-check-input" type="checkbox" id="CbxHideTooltips">
+            <label class="form-check-label" for="CbxHideTooltips">Hide tooltips</label>
+          </div>
+          <div class="form-check" title="Split the stack plot into one series per year and overlay them on a shared Jan-Dec axis, so seasonal patterns across years can be compared">
+            <input class="form-check-input" type="checkbox" id="CbxSplitByYear">
+            <label class="form-check-label" for="CbxSplitByYear">Same year overlay</label>
+          </div>
+        </div></div>
+      </div>
+      <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+          <h6 class="card-title">Selected points</h6>
+          <div class="form-check" title="Show the footprint image(s) for the currently selected point(s)">
+            <input class="form-check-input" type="checkbox" id="CbxShowFootprint" checked>
+            <label class="form-check-label" for="CbxShowFootprint">Show footprint</label>
+          </div>
+          <div class="form-check" title="Show flags and comments for the currently selected point(s)">
+            <input class="form-check-input" type="checkbox" id="CbxShowPointDetails" checked>
+            <label class="form-check-label" for="CbxShowPointDetails">Show details</label>
+          </div>
+          <h6 class="card-title mt-3">Flag filter</h6>
+          <div id="flagsFilterContainer"></div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3">
+    <div class="card"><div class="card-body d-grid gap-2">
+      <h6 class="card-title">Actions</h6>
+      <button type="button" class="btn btn-primary" onclick="OpenFlagPointsDialog()">Flag selected points</button>
+      <button type="button" class="btn btn-primary" onclick="OpenFlagDateRange()">Flag date range</button>
+    </div></div>
+  </div>
+</div>
+<div id="plots"><div id="plotContainerScatterer"></div><div id="plotContainerStackPrecisionAndAccuracy"></div><div id="plotContainerStack"></div><div id="plotContainerDistribution"></div></div>
+<div id="selectedPointsArea">
+  <div id="SelectedPointsRows" class="selectedPointsRows"><div class="selectedPointEmpty">Select a point to see details</div></div>
+</div>
+<div id="hiddenContainer"></div>
+{% endblock %}

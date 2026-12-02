@@ -1,0 +1,165 @@
+#plots {
+  margin-top: 30px;
+}
+
+/* A plot being drawn (QATool.js SetPlotLoading): the spinner over the plot, or
+   over an empty space the size of a plot before its first drawing */
+.plotLoading {
+  position: relative;
+  min-height: 300px;
+}
+
+.plotLoading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: url(/images/loading.gif) center no-repeat;
+  background-color: rgba(26, 31, 38, 0.4);
+  border-radius: 6px;
+}
+
+.plotToolbar {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.plotToolbarRight {
+  margin-left: auto;
+}
+
+.plotToolbarSelect,
+.plotToolbarDate {
+  width: auto;
+}
+
+.plotCanvasWrapper {
+  position: relative;
+  width: 100%;
+}
+
+/* The selected points, over the chart (CtlPlot.SelectionPlugin) */
+.plotSelectionCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+#selectedPointsArea {
+  margin-top: 20px;
+}
+
+.selectedPointsRows {
+  max-height: 600px;
+  overflow-y: auto;
+}
+
+.selectedPointRow {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.selectedPointDetailsCol,
+.selectedFootprintCol {
+  flex: 1;
+  min-width: 0;
+}
+
+#CtlFlagPointsCommentBox {
+  height: 150px;
+}
+
+#CtlFlagRangeDatasetSelect .colorSelect {
+  display: none;
+}
+
+#CtlFlagRangeDatasetSelect .timeseriesNr {
+  display: none;
+}
+
+#CtlFlagRangeDatasetSelect {
+  padding-left: 20px;
+  margin-bottom: 15px;
+}
+
+#TbxCommentPoint {
+  width: 100%;
+}
+
+.footPrintCard {
+  margin: 10px 0;
+}
+
+.footPrintDisplay {
+  max-width: 100%;
+}
+
+.footPrintInfo {
+  margin-bottom: 8px;
+}
+
+.footPrintNotAvailable {
+  padding: 40px 0;
+  text-align: center;
+  font-style: italic;
+  color: var(--bs-secondary-color);
+}
+
+.shortcut-title {
+    font-weight: bold;
+    text-decoration: underline;
+    vertical-align: top;
+    padding-right: 10px;
+}
+
+.shortcut-description {
+    text-align: left;
+}
+
+.selectedPointCard {
+  text-align: left;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 4px;
+  padding: 8px;
+  margin: 10px 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+}
+
+.selectedPointSection {
+  margin-top: 6px;
+}
+
+.selectedPointItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.selectedPointItem span:first-child {
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.selectedPointEmpty {
+  font-style: italic;
+  color: var(--bs-secondary-color);
+}
+
+.selectedPointDelete {
+  cursor: pointer;
+  color: var(--bs-danger-text-emphasis);
+  font-weight: bold;
+  padding: 0 4px;
+}
+
+.selectedPointDelete:hover {
+  color: var(--bs-danger);
+}

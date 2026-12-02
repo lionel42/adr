@@ -1,0 +1,44 @@
+.colorSelect {
+    display: none;
+}
+
+.timeseriesNr {
+    display: none;
+}
+
+.substanceSelect {
+    display: none;
+}
+
+.btnDeleteDataset {
+    width: 200px;
+    margin-top: 20px;
+}
+
+.manageDatasetActions {
+    display: flex;
+    gap: 10px;
+}
+
+.btnLockDataset,
+.btnDatasetMetadata {
+    width: 200px;
+    margin-top: 20px;
+}
+
+#DatasetInfoPanel {
+    margin-top: 20px;
+    max-width: 500px;
+}
+
+#DatasetInfoPanel dl {
+    margin-bottom: 0;
+}
+
+#DatasetInfoPanel dt {
+    font-weight: bold;
+}
+
+#DatasetInfoPanel dd {
+    margin-bottom: 8px;
+}

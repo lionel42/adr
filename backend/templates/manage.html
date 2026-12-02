@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="/css/Manage.css" />
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/Controls/CtlTimeseriesSelect.js"></script>
+<script src="/js/Manage.js"></script>
+{% endblock %}
+
+{% block body %}
+<h2>Manage</h2>
+{% include "_manage_tabs.html" %}
+<div>
+  <p>Inspect datasets, edit their metadata, lock/unlock and delete them. <br /><b>Warning: deleted data can't be restored.</b></p>
+  <table id="TimeseriesSelect"></table>
+</div>
+<div id="DatasetInfoPanel" class="card">
+  <div class="card-body">
+    <p>Select a dataset to see its details.</p>
+  </div>
+</div>
+<div id="DatasetAccessNote" class="alert alert-secondary accessNote" role="note" style="display: none"></div>
+<div class="manageDatasetActions">
+  <button type="button" class="btn btn-outline-secondary btnDatasetMetadata" onclick="OpenDatasetMetadata()">Metadata (NAS)</button>
+  <button type="button" class="btn btn-outline-secondary btnLockDataset" onclick="ToggleDatasetLock()"></button>
+  <button type="button" class="btn btn-danger btnDeleteDataset" onclick="DeleteDatasetConfirm()">Delete dataset</button>
+</div>
+{% endblock %}

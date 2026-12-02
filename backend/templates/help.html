@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block scripts %}
+<script>
+  $(function () {
+    // Bootstrap's look for the tables of the guide (Markdown gives plain ones)
+    $(".userGuide table").addClass("table table-sm table-striped w-auto");
+
+    // The address names the open tab (/Help#import), so a tab can be linked to
+    var showTab = function () {
+      var tab = document.querySelector('#HelpTabs [data-bs-target="' + location.hash + '"]');
+      if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
+    };
+    showTab();
+    $(window).on("hashchange", showTab);
+    $("#HelpTabs button").on("shown.bs.tab", function (e) {
+      history.replaceState(null, "", $(e.target).attr("data-bs-target"));
+    });
+  });
+</script>
+{% endblock %}
+
+{% block body %}
+<h2>Help</h2>
+<ul class="nav nav-tabs mb-3" id="HelpTabs" role="tablist">
+  {% for section in sections %}
+  <li class="nav-item" role="presentation">
+    <button class="nav-link{% if loop.first %} active{% endif %}" data-bs-toggle="tab" data-bs-target="#{{ section.id }}" type="button" role="tab" aria-controls="{{ section.id }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ section.title }}</button>
+  </li>
+  {% endfor %}
+</ul>
+<div class="tab-content userGuide">
+  {% for section in sections %}
+  <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="{{ section.id }}" role="tabpanel">
+    {{ section.html | safe }}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

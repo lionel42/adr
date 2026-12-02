@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="/css/QuickStart.css" />
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/Controls/CtlTimeseriesSelect.js"></script>
+<script src="/js/Controls/CtlChangeSelectedTimeseries.js"></script>
+<script src="/js/QuickStart.js"></script>
+{% endblock %}
+
+{% block body %}
+<h2>Quick start</h2>
+<p><span>Quick links to predefined pairs of substances.</span></p>
+<p><b>Reference station:</b> <span id="LblReferenceStation"></span> <button type="button" onclick="OpenChangeSelectedDatasetDialog();" class="btn btn-outline-secondary btn-sm ms-3" id="BtnChangeReferenceStation">Change</button></p>
+<table id="TimeseriesSelect"></table>
+<div id="QuickStartEntries"></div>
+<div id="SelectNewDefaultDataset"></div>
+{% endblock %}

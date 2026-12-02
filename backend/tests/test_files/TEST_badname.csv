@@ -1,0 +1,7 @@
+CSV data export from QATool for ACTRIS;
+
+Legend:;Flag < 1: Flagged by source;Flag >= 1: Flagged through QATool;Flag = 2: Check data;
+
+Start;End;ethane-value;ethane-accuracy;ethane-precision;ethane-flag;ethene-value;ethene-accuracy;ethene-precision;ethene-flag
+2023-01-01 00:56:59;2023-01-01 01:09:00;1403.9;61.83;5.37;0.000;573.1;25.52;2.46;0.000
+2023-01-01 01:57:59;2023-01-01 02:10:00;1373.6;60.52;5.33;0.000;541.2;24.13;2.41;0.000

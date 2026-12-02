@@ -1,0 +1,15 @@
+.colorSelect {
+    display: none;
+}
+
+.timeseriesNr {
+    display:none;
+}
+
+.substanceSelect {
+    display:none;
+}
+.btnExportData{
+    width: 200px;
+    margin-top:20px;
+}

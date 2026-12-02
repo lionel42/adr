@@ -1,0 +1,9 @@
+#RorResults {
+    max-height: 250px;
+    overflow-y: auto;
+}
+
+.institutionAdmins {
+    max-height: 150px;
+    overflow-y: auto;
+}

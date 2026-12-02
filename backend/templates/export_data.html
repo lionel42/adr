@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block styles %}
+<link rel="stylesheet" href="/css/ExportData.css" />
+{% endblock %}
+
+{% block scripts %}
+<script src="/js/Controls/CtlTimeseriesSelect.js"></script>
+<script src="/js/ExportData.js"></script>
+{% endblock %}
+
+{% block body %}
+<div>
+  <h2>Data export</h2>
+  <p>Export a dataset as CSV or NASA Ames (NAS) file.</p>
+  <h3>Dataset</h3>
+  <table id="TimeseriesSelect"></table>
+  <p></p>
+  <h3>File format</h3>
+  <div>
+    <form id="selectExportType">
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="ExportType" id="ExportTypeCsv" value="csv" checked>
+        <label class="form-check-label" for="ExportTypeCsv">CSV</label>
+      </div>
+      <div class="form-check form-check-inline">
+        <input class="form-check-input" type="radio" name="ExportType" id="ExportTypeNas" value="nasaames">
+        <label class="form-check-label" for="ExportTypeNas">NASA AMES</label>
+      </div>
+    </form>
+  </div>
+  <div><button type="button" class="btn btn-primary btnExportData" onclick="ExportData()">Export data</button></div>
+</div>
+<div class="modal fade" id="MissingMetadataDialog" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-dark text-light">
+        <h5 class="modal-title">Missing metadata</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p>The NAS file needs these fields, which are not set for this dataset:</p>
+        <ul id="MissingMetadataList"></ul>
+        <p>Without them, the file can't be read back by the EBAS tools.</p>
+      </div>
+      <div class="modal-footer">
+        <a class="btn btn-primary" id="MissingMetadataEdit" href="#">Edit the metadata</a>
+        <button type="button" class="btn btn-secondary" onclick="ExportAnyway()">Export anyway</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+.uploadFile, .importButton {
+    max-width: 470px;
+}
+
+.importButton{
+    margin-top: 20px;
+}
+
+.formTable tr td :is(input, select, div) {
+    margin-left: 20px;
+}
+
+.formTable tr td {
+    vertical-align: bottom;
+}
+
+.customDateFormatTitle {
+    margin-left: 20px;
+}

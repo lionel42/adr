@@ -1,0 +1,70 @@
+ethane:
+  - propane
+  - n-butane
+propane:
+  - n-butane
+2-methylpropane:
+  - n-butane
+  - 2-methylbutane
+n-butane:
+  - n-pentane
+2-methylbutane:
+  - n-pentane
+n-pentane:
+  - n-hexane
+3-methylpentane:
+  - 2-methylpentane
+methyl-cyclopentane:
+  - methyl-cyclohexane
+2-3-dimethylbutane:
+  - 2-3-dimethylpentane
+n-octane:
+  - n-heptane
+  - 2-2-4-trimethylpentane
+n-nonane:
+  - 3-methylheptane
+n-hexane:
+  - isohexanes
+isohexanes:
+  - isoheptanes
+ethene:
+  - propene
+  - ethyne
+ethyne:
+  - propyne
+1-pentene:
+  - 1-butene
+benzene:
+  - ethyne
+  - 1-3-butadiene
+  - toluene
+toluene:
+  - m-p-xylene
+ethylbenzene:
+  - o-xylene
+  - m-p-xylene
+o-xylene:
+  - m-p-xylene
+ethanal:
+  - methanol
+  - propanone
+  - benzene
+methanol:
+  - propanone
+  - ethanol
+  - benzene
+propanone:
+  - butanone
+  - ethanol
+  - isoprene
+2-2-4-trimethylpentane:
+  - n-octane
+2-methylpentane:
+  - 3-methylpentane
+  - n-hexane
+propyne:
+  - ethyne
+2-3-methylpentane:
+  - 2-3-methylbutane
+
+
