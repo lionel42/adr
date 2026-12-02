@@ -20,6 +20,8 @@ from .config import settings
 from .models import Dataset
 
 templates = Jinja2Templates(directory=str(settings.templates_dir))
+# The address of the source code, for the footer of every page
+templates.env.globals["source_url"] = settings.source_url
 
 
 def _json_response(message: str | None = None, success: bool = True) -> JSONResponse:

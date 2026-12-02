@@ -84,6 +84,9 @@ Environment variables (Docker Compose reads them from `.env`):
 - `QA_TOOL_DEFAULT_ADMIN_PASSWORD`: its password; if not set, a random one is generated and
   printed in the log. At least 10 characters (unless `QA_TOOL_DEV=true`): with a shorter
   one, no admin is created and an error is logged
+- `QA_TOOL_SOURCE_URL`: address of the source code, linked in the footer of every page
+  (default `DEFAULT_SOURCE_URL` in `config.py`). Set it when running a modified
+  version: the AGPL requires offering its source code to the users
 - `QA_TOOL_QUICKSTART_DEFAULTS_PATH`: QuickStart substance pairs, added at every start
   when missing and both substances exist (default `quickstart_defaults.yaml` in this
   folder)

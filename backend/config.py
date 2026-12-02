@@ -7,6 +7,9 @@ PLACEHOLDER_SECRET_KEYS = {"", "replace-this-in-production", "change-this-secret
 # A shorter key may be guessable (e.g. a word), and then every session cookie
 # forged with it: warned about at start
 MIN_SECRET_KEY_LENGTH = 32
+# Where the source code is published: the only place the address is written in the
+# code. A deployment (e.g. of a fork) sets its own with QA_TOOL_SOURCE_URL.
+DEFAULT_SOURCE_URL = "https://github.com/lionel42/adr"
 
 
 class Settings:
@@ -28,6 +31,9 @@ class Settings:
         self.start_page_content_path = self.repo_root / "StartPageContent.html"
         # Markdown files of the user guide, shown as the tabs of the help page
         self.user_guide_dir = self.repo_root / "docs" / "user-guide"
+        # Linked in the footer of every page (the AGPL asks to offer the source code to
+        # the users of the network service)
+        self.source_url = os.getenv("QA_TOOL_SOURCE_URL", "").strip() or DEFAULT_SOURCE_URL
         self.quickstart_defaults_path = Path(
             os.getenv(
                 "QA_TOOL_QUICKSTART_DEFAULTS_PATH",

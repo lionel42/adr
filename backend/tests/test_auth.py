@@ -456,3 +456,14 @@ def test_a_long_error_is_cut(admin_client: TestClient, session: Session):
     page = admin_client.get("/Manage/Users").text
     assert "Invalid station rights: " in page
     assert "x" * 400 not in page
+
+
+def test_footer_links_source_code(client: TestClient, monkeypatch):
+    """Every page links to the source code (AGPL), at the configured address."""
+    from ..config import DEFAULT_SOURCE_URL
+    from ..web import templates
+
+    assert f'href="{DEFAULT_SOURCE_URL}"' in client.get("/Help").text
+    # A deployment (e.g. of a fork) sets its own address
+    monkeypatch.setitem(templates.env.globals, "source_url", "https://example.org/fork")
+    assert 'href="https://example.org/fork"' in client.get("/Help").text
