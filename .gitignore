@@ -8,6 +8,8 @@ venv/
 
 # Local configuration (copy .env.example to .env)
 .env
+.env.*
+!.env.example
 
 # Local SQLite database
 qa_tool.db
