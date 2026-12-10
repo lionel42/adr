@@ -53,7 +53,12 @@ def test_variables_of_a_level0_dataset(admin_client: TestClient, session: Sessio
     assert [p["id"] for p in areas] == [p["id"] for p in times]
     assert all(p["precision"] is None for p in areas)
 
-    missing = _points(admin_client, dataset.id, "benzene")
+    # Without variable: the first one, as there is no concentration
+    default = _points(admin_client, dataset.id, "benzene")
+    assert default.status_code == 200, default.text
+    assert default.json() == areas
+
+    missing = _points(admin_client, dataset.id, "benzene", variable="conc")
     assert missing.status_code == 404
     assert "no conc for benzene" in missing.json()["message"]
 

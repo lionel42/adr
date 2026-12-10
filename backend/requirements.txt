@@ -8,10 +8,10 @@ jinja2
 python-dateutil
 itsdangerous
 cryptography
-avoca>=0.23.0
+avoca>=0.24.0
 pandas>=3,<4
 PyYAML
-ebas-io
+ebas-io>=4.6.7
 # Temporary fix for ebas io
 six
 markdown

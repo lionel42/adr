@@ -40,6 +40,8 @@ from .models import (
     DatasetMetadata,
     DatasetPerson,
     DatasetSubstanceLink,
+    DatasetVariable,
+    GENERIC_VARIABLE,
     QA_FIELD_KEYS,
     SUBSTANCES_MAX_LEN,
     QaBlock,
@@ -902,6 +904,8 @@ VARIABLE_LABELS = {
     "conc_calib": "Calibration concentration",
     "u_expanded": "Expanded uncertainty",
     "u_precision": "Precision",
+    # The only variable of the columns of a generic dataset
+    GENERIC_VARIABLE: "Value",
 }
 DEFAULT_VARIABLE = "conc"
 
@@ -1120,13 +1124,16 @@ def insert_dataset(
     created_by: str | None = None,
     ebas_flags: pd.DataFrame | None = None,
     after_schema_change: Callable[[], None] | None = None,
+    row_flags: pd.Series | None = None,
 ) -> None:
     """Insert a DataFrame into a dataset's (pre-created) data table, and link
     the dataset to its `substances`.
 
     `ebas_flags` (same index as `df`, one column per substance, tuples of EBAS
     flag codes) are stored as flags of the points. Without it, the avoca `flag`
-    columns of `df` are used.
+    columns of `df` are used. `row_flags` (same index as `df`, tuples of EBAS
+    flag codes) are stored once per point for all the substances (substance
+    NULL), see avoca `split_row_flags`.
 
     Does not commit: the caller commits once the whole import succeeded. Schema
     changes (new substance columns) are made before anything else is written
@@ -1184,9 +1191,12 @@ def insert_dataset(
         after_schema_change()
     register_dataset_substances(db, dataset, substances)
 
-    if ebas_flags is not None:
+    if ebas_flags is not None or row_flags is not None:
         df_flags = _ebas_flags_to_db(
-            ebas_flags, df_for_sql[("-", DATETIME_START_COL)], created_by=created_by
+            ebas_flags if ebas_flags is not None else pd.DataFrame(index=df.index),
+            df_for_sql[("-", DATETIME_START_COL)],
+            created_by=created_by,
+            row_flags=row_flags,
         )
         _insert_missing_flags(db, dataset.id, df_flags)
 
@@ -1223,12 +1233,16 @@ def _avoca_to_ebas_flags(flag: int) -> tuple[int, ...]:
 
 
 def _ebas_flags_to_db(
-    ebas_flags: pd.DataFrame, dt_start: pd.Series, created_by: str | None = None
+    ebas_flags: pd.DataFrame,
+    dt_start: pd.Series,
+    created_by: str | None = None,
+    row_flags: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Convert per-point EBAS flags into a long-form DataFrame for insertion.
 
     One row per flag code, as a single-point flag (no dt_end), like flags set on
-    points in the QA tool. Columns: substance, dt_start, dt_end, flag, dt_created,
+    points in the QA tool; the codes of `row_flags` without substance (for all
+    the substances). Columns: substance, dt_start, dt_end, flag, dt_created,
     created_by.
     """
     rows = [
@@ -1238,12 +1252,61 @@ def _ebas_flags_to_db(
         for code in codes
         if code != 0
     ]
+    if row_flags is not None:
+        rows += [
+            (None, start, code)
+            for start, codes in zip(dt_start, row_flags)
+            for code in codes
+            if code != 0
+        ]
     df_flags = pd.DataFrame(rows, columns=["substance", DATETIME_START_COL, "flag"])
     df_flags[DATETIME_END_COL] = None
     df_flags["dt_created"] = datetime.now(tz=UTC)
     df_flags["created_by"] = created_by
 
     return df_flags
+
+
+def get_dataset_variables(db: Session, dataset_id: int) -> list[DatasetVariable]:
+    """The NAS variables of a generic dataset, in the order of the last file."""
+    return list(
+        db.exec(
+            select(DatasetVariable)
+            .where(DatasetVariable.dataset_id == dataset_id)
+            .order_by(DatasetVariable.position, DatasetVariable.id)
+        )
+    )
+
+
+def save_dataset_variables(
+    db: Session, dataset_id: int, variables: list[DatasetVariable]
+) -> None:
+    """Store the variables of an imported file (`position`: their order in it):
+    a variable already stored (same substance) is updated, others added.
+    Variables the file doesn't have are kept. Does not commit."""
+    stored = {
+        variable.substance: variable
+        for variable in get_dataset_variables(db, dataset_id)
+    }
+    fields = (
+        "position",
+        "comp_name",
+        "title",
+        "unit",
+        "statistics",
+        "matrix",
+        "characteristics",
+    )
+    for variable in variables:
+        row = stored.get(variable.substance)
+        if row is None:
+            variable.dataset_id = dataset_id
+            db.add(variable)
+            continue
+        for name in fields:
+            setattr(row, name, getattr(variable, name))
+        db.add(row)
+    db.flush()
 
 
 def list_dataset_substances(db: Session, dataset: Dataset) -> list[str]:
@@ -1492,6 +1555,7 @@ def remove_dataset(db: Session, dataset_id: int) -> None:
     """
     delete_dataset_storage(db, dataset_id)
     db.exec(delete(DatasetMetadata).where(DatasetMetadata.dataset_id == dataset_id))
+    db.exec(delete(DatasetVariable).where(DatasetVariable.dataset_id == dataset_id))
     _delete_qa_blocks(db, dataset_id)
     db.exec(delete(DatasetPerson).where(DatasetPerson.dataset_id == dataset_id))
     db.exec(delete(Dataset).where(Dataset.id == dataset_id))

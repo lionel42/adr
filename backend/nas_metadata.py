@@ -26,7 +26,9 @@ from nilutility.datatypes import DataObject
 
 from .models import METADATA_VALUE_MAX_LEN, QA_FIELD_KEYS
 
-_EBAS = EbasMetadata("EBAS_1.1", EBAS_IOFORMAT_NASA_AMES)
+# The keys of data level 0 are a superset of the others' (e.g. the AE33
+# "Mass absorption cross section", only allowed for level 0)
+_EBAS = EbasMetadata("EBAS_1.1", EBAS_IOFORMAT_NASA_AMES, data_level="0")
 
 # Set by the app or by ebas-io when writing the file
 AUTOMATIC_KEYS = {
@@ -185,14 +187,27 @@ def _column_of(column: tuple[str, str]) -> tuple[str, str]:
     return substance, _APP_VARIABLE.get(variable, variable)
 
 
-def nas_metadata_columns(nas: EbasNasaAmes) -> set[tuple[str, str]]:
-    """The (substance, variable) columns of a read NAS file that metadata rows of
-    `metadata_from_nas` can belong to."""
-    return {
-        _column_of(column)
+def gc_variable_columns(nas: EbasNasaAmes) -> list[tuple[str, str] | None]:
+    """The (substance, variable) column of the app of each variable of a NAS file
+    of a gas chromatograph (None for a variable of no column, e.g. the
+    calibration status)."""
+    return [
+        None if column is None or column[0] == "-" else _column_of(column)
         for column in nas_variable_columns(nas)
-        if column is not None and column[0] != "-"
-    }
+    ]
+
+
+def nas_metadata_columns(
+    nas: EbasNasaAmes, columns: list[tuple[str, str] | None] | None = None
+) -> set[tuple[str, str]]:
+    """The (substance, variable) columns of a read NAS file that metadata rows of
+    `metadata_from_nas` can belong to.
+
+    `columns`: the column of each variable of the file (None: none), by default
+    those of a gas chromatograph file (`gc_variable_columns`)."""
+    if columns is None:
+        columns = gc_variable_columns(nas)
+    return {column for column in columns if column is not None}
 
 
 def numbered_qa_blocks(qa_blocks) -> list[tuple[int, DataObject]]:
@@ -222,10 +237,16 @@ class QaBlockValues:
     parent: int | None = None
 
 
-def qa_blocks_from_nas(nas: EbasNasaAmes) -> list[QaBlockValues]:
+def qa_blocks_from_nas(
+    nas: EbasNasaAmes, columns: list[tuple[str, str] | None] | None = None
+) -> list[QaBlockValues]:
     """The QA blocks of a read NAS file: the global ones in the order of their
     numbers, then those of the columns. A column block with the number of a global
-    block overrides it for the column (its values are only the fields it sets)."""
+    block overrides it for the column (its values are only the fields it sets).
+    `columns`: the column of each variable of the file, see
+    `nas_metadata_columns`."""
+    if columns is None:
+        columns = gc_variable_columns(nas)
 
     def numbered(qa_blocks) -> list[tuple[int, dict[str, str]]]:
         result = []
@@ -245,10 +266,10 @@ def qa_blocks_from_nas(nas: EbasNasaAmes) -> list[QaBlockValues]:
     for number, values in numbered(nas.metadata.get("qa")):
         index_of_number[number] = len(result)
         result.append(QaBlockValues(None, None, values))
-    for var, column in zip(nas.variables, nas_variable_columns(nas)):
-        if column is None or column[0] == "-":
+    for var, column in zip(nas.variables, columns):
+        if column is None:
             continue
-        substance, variable = _column_of(column)
+        substance, variable = column
         for number, values in numbered(var.metadata.get("qa")):
             result.append(
                 QaBlockValues(substance, variable, values, index_of_number.get(number))
@@ -295,12 +316,17 @@ def apply_qa_blocks(nas: EbasNasaAmes, blocks: list[QaBlockValues]) -> None:
             qa[key] = parse_value(key, text)
 
 
-def metadata_from_nas(nas: EbasNasaAmes) -> list[tuple[str | None, str | None, str, str]]:
+def metadata_from_nas(
+    nas: EbasNasaAmes, columns: list[tuple[str, str] | None] | None = None
+) -> list[tuple[str | None, str | None, str, str]]:
     """The metadata of a read NAS file as (substance, variable, key, text) rows,
     without the QA blocks (`qa_blocks_from_nas`).
 
-    Values of a column equal to the global value are not repeated.
+    Values of a column equal to the global value are not repeated. `columns`:
+    the column of each variable of the file, see `nas_metadata_columns`.
     """
+    if columns is None:
+        columns = gc_variable_columns(nas)
     rows: list[tuple[str | None, str | None, str, str]] = []
 
     def add(substance, variable, key, value):
@@ -315,10 +341,10 @@ def metadata_from_nas(nas: EbasNasaAmes) -> list[tuple[str | None, str | None, s
         if key != "qa":
             add(None, None, key, value)
 
-    for var, column in zip(nas.variables, nas_variable_columns(nas)):
-        if column is None or column[0] == "-":
+    for var, column in zip(nas.variables, columns):
+        if column is None:
             continue
-        substance, variable = _column_of(column)
+        substance, variable = column
         for key, value in var.metadata.items():
             if key != "qa" and key not in _COLUMN_KEYS and value != nas.metadata.get(key):
                 add(substance, variable, key, value)

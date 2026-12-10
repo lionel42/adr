@@ -2,7 +2,7 @@ from io import StringIO
 from urllib.parse import quote
 
 import pandas as pd
-from avoca.bindings.ebas import DataLevel, EbasNasaAmes
+from avoca.bindings.ebas import EbasNasaAmes, NasDataType
 from avoca.bindings.ebas import set_dataframe as set_nas_dataframe
 from avoca.bindings.qa_tool import export_EmpaQATool
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,7 +18,13 @@ from ..dataset_storage import (
     read_dataset,
 )
 from ..db import get_db
-from ..models import Dataset, Institution, Person
+from ..models import (
+    GENERIC_DATA_TYPE,
+    GENERIC_VARIABLE,
+    Dataset,
+    Institution,
+    Person,
+)
 from ..nas_metadata import apply_metadata, apply_qa_blocks, missing_fields
 from ..people import (
     dataset_organization,
@@ -87,17 +93,17 @@ def _check_end_times(df: pd.DataFrame, shown: int = 3) -> None:
     )
 
 
-def _nas_data_level(nas: EbasNasaAmes, df: pd.DataFrame) -> DataLevel:
-    """Level 0 (peak areas...) for a dataset of level 0 (from the metadata of the
-    file it was imported from), or with peak areas... but no concentration;
+def _nas_data_type(nas: EbasNasaAmes, df: pd.DataFrame) -> NasDataType:
+    """GC raw data (peak areas...) for a dataset of level 0 (from the metadata of
+    the file it was imported from), or with peak areas... but no concentration;
     else concentrations, as for any other level."""
     if str(nas.metadata.get("datalevel") or "").startswith("0"):
-        return DataLevel.AREAS
+        return NasDataType.GC_RAW
     variables = set(df.columns.get_level_values(1))
     if "conc" not in variables and variables.intersection(LEVEL0_VARIABLES):
         nas.metadata["datalevel"] = "0"
-        return DataLevel.AREAS
-    return DataLevel.CONCS
+        return NasDataType.GC_RAW
+    return NasDataType.GC_CONCS
 
 
 @router.get("/ExportData/ExportCSV")
@@ -106,6 +112,9 @@ def export_csv(
 ) -> StreamingResponse:
     # All the variables: the concentrations and e.g. the peak areas of level 0 data
     df, df_flags = read_dataset(db, dataset, for_export=True)
+    if dataset.data_type == GENERIC_DATA_TYPE:
+        # The value of each column, written as concentrations are ("<name>-Value")
+        df = df.rename(columns={GENERIC_VARIABLE: "conc"}, level=1)
 
     csv = StringIO()
 
@@ -166,6 +175,13 @@ def nas_missing_metadata_endpoint(
 def export_nasa_ames(
     dataset: Dataset = Depends(_dataset_for_export), db: Session = Depends(get_db)
 ) -> StreamingResponse:
+    if dataset.data_type == GENERIC_DATA_TYPE:
+        # TODO (AEROSOL_LEV0_PLAN step 5): avoca set_dataframe_generic
+        raise HTTPException(
+            status_code=400,
+            detail="The NAS export of datasets of other instruments than gas "
+            "chromatographs is not available yet: export it as CSV.",
+        )
 
     df, df_flags = read_dataset(db, dataset, for_export=True)
     _check_end_times(df)
@@ -184,14 +200,14 @@ def export_nasa_ames(
         # The global metadata first (only it applies without variables): the data
         # level, and the instrument type ebas-io checks level 0 variables against
         apply_metadata(nas, metadata_rows)
-        data_level = _nas_data_level(nas, df)
-        if data_level != DataLevel.AREAS:
+        data_type = _nas_data_type(nas, df)
+        if data_type != NasDataType.GC_RAW:
             df, df_flags = _concentrations(df, df_flags)
         set_nas_dataframe(
             nas,
             df.rename(columns={"conc": "C"}, level=1),
             ebas_flags=df_flags,
-            data_level=data_level,
+            data_type=data_type,
         )
         # Then the metadata of the variables
         apply_metadata(nas, metadata_rows)

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from io import BytesIO, StringIO
 
 import pandas as pd
-from avoca.bindings.ebas import nas_to_avoca
+from avoca.bindings.ebas import NasDataType, nas_data_type, nas_to_avoca
 from avoca.bindings.qa_tool import read_empaqatool
 from avoca.utils import compounds_from_df
 from ebas.io.file import nasa_ames
@@ -16,15 +16,18 @@ from sqlmodel import Session, select
 from ..auth.permissions import PERM_IMPORT, CurrentUser
 from ..dataset_storage import (
     create_dataset_tables,
+    get_dataset_variables,
     insert_dataset,
     remove_dataset,
     merge_dataset_metadata,
     merge_qa_blocks,
+    save_dataset_variables,
     set_station_metadata,
     validate_substance_names,
 )
 from ..db import get_db
-from ..models import DATASET_NAME_MAX_LEN, PERSON_ROLES, Dataset
+from ..generic_nas import read_generic_file
+from ..models import DATASET_NAME_MAX_LEN, GENERIC_DATA_TYPE, PERSON_ROLES, Dataset
 from ..nas_metadata import (
     STATION_KEYS,
     metadata_from_nas,
@@ -256,6 +259,11 @@ def import_csv(
 
         if existing:
             _ensure_unlocked(db, existing, action=DatasetAction.REIMPORTED)
+            if existing.data_type == GENERIC_DATA_TYPE:
+                raise ValueError(
+                    f"Dataset '{existing.name}' has data of another instrument than "
+                    "a gas chromatograph: import its NAS files, not a CSV file"
+                )
             dataset = existing
         else:
             dataset = Dataset(
@@ -343,18 +351,41 @@ def import_nas(
         if existing:
             _ensure_unlocked(db, existing, action=DatasetAction.REIMPORTED)
 
-        df, df_flags = nas_to_avoca(nas, ebas_flags=True)
-        substances = compounds_from_df(df)
+        data_type = nas_data_type(nas)
+        generic = data_type == NasDataType.GENERIC
+        if existing and generic != (existing.data_type == GENERIC_DATA_TYPE):
+            raise ValueError(
+                f"The file has {'other' if generic else 'gas chromatograph'} data, "
+                f"dataset '{existing.name}' has "
+                f"{'other' if not generic else 'gas chromatograph'} data: "
+                "they can't be in one dataset"
+            )
+
+        row_flags = None
+        # The column of the app of each variable of the file (None: GC default)
+        columns = None
+        if generic:
+            generic_file = read_generic_file(
+                nas, get_dataset_variables(db, existing.id) if existing else []
+            )
+            df = generic_file.df
+            df_flags = generic_file.column_flags
+            row_flags = generic_file.row_flags
+            substances = generic_file.substances
+            columns = generic_file.columns
+        else:
+            df, df_flags = nas_to_avoca(nas, ebas_flags=True)
+            substances = compounds_from_df(df)
+            # Rename conc to var
+            df = df.rename(
+                columns={"C": "conc"},
+                level=1,
+            )
+            df = df.rename(
+                columns={f"{k}_datetime": f"datetime_{k}" for k in ["start", "end"]},
+                level=1,
+            )
         validate_substance_names(substances)
-        # Rename conc to var
-        df = df.rename(
-            columns={"C": "conc"},
-            level=1,
-        )
-        df = df.rename(
-            columns={f"{k}_datetime": f"datetime_{k}" for k in ["start", "end"]},
-            level=1,
-        )
 
         if existing:
             dataset = existing
@@ -390,11 +421,16 @@ def import_nas(
             created_by=user.username,
             ebas_flags=df_flags,
             after_schema_change=_lock_again(db, existing),
+            row_flags=row_flags,
         )
-
         # After the data: inserting it may change the schema, which commits on MySQL
+        dataset.data_type = data_type.value
+        db.add(dataset)
+        if generic:
+            save_dataset_variables(db, dataset_id, generic_file.variables)
+
         # Station values only fill in what the station doesn't have yet
-        rows = metadata_from_nas(nas)
+        rows = metadata_from_nas(nas, columns)
         set_station_metadata(
             db,
             station,
@@ -407,9 +443,9 @@ def import_nas(
             db,
             dataset_id,
             [row for row in rows if row[2] not in STATION_KEYS],
-            nas_metadata_columns(nas),
+            nas_metadata_columns(nas, columns),
         )
-        merge_qa_blocks(db, dataset_id, qa_blocks_from_nas(nas))
+        merge_qa_blocks(db, dataset_id, qa_blocks_from_nas(nas, columns))
         if nas.metadata.get("org"):
             institution = find_or_create_institution(
                 db, institution_from_ebas(nas.metadata.org), user.id

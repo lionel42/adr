@@ -411,15 +411,29 @@ def get_variables_for_dataset(
     )
 
 
+def _default_variable(db: Session, dataset: Dataset, substance: str) -> str | None:
+    """The variable plotted when none is given: the concentration, else the
+    substance's first variable (e.g. the value of a generic dataset). None if
+    the substance has no variable."""
+    variables = list_dataset_variables(db, dataset).get(substance, [])
+    if not variables:
+        return None
+    return DEFAULT_VARIABLE if DEFAULT_VARIABLE in variables else variables[0]
+
+
 @router.get("/QATool/GetTimeSeriesData")
 def get_time_series_data(
     dataset_id: int,
     substance: str,
-    variable: str = DEFAULT_VARIABLE,
+    variable: str | None = None,
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(api_user(PERM_QA)),
 ) -> Response:
+    """The points of a substance: its `variable`, by default its concentration,
+    else its first variable."""
     dataset = _get_dataset_for_reading(db, user, dataset_id)
+    if variable is None:
+        variable = _default_variable(db, dataset, substance) or DEFAULT_VARIABLE
     points = _build_points_for_substance(db, dataset, user, substance, variable)
     return Response(_points_json(points), media_type="application/json")
 
@@ -682,10 +696,9 @@ def get_point(
 
     # The same point as in GetTimeSeriesData. Point ids don't say which variable
     # was plotted: the concentration, else the substance's first variable.
-    variables = list_dataset_variables(db, dataset).get(point.substance, [])
-    if not variables:
+    variable = _default_variable(db, dataset, point.substance)
+    if variable is None:
         raise HTTPException(status_code=404, detail="Point not found")
-    variable = DEFAULT_VARIABLE if DEFAULT_VARIABLE in variables else variables[0]
     points = _build_points_for_substance(
         db, dataset, user, point.substance, variable, at=point.dt
     )

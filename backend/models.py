@@ -77,6 +77,12 @@ class Dataset(DatasetBase, table=True):
     locked: bool = Field(default=False)
     # Organization of the NAS file header (EBAS `org`)
     institution_id: int | None = Field(default=None, foreign_key="institution.id")
+    # What the data is, avoca's NasDataType value of the last NAS file imported:
+    # GENERIC_DATA_TYPE for instruments other than gas chromatographs (a column
+    # per NAS variable, see DatasetVariable), else gas chromatograph data
+    # (gc_raw, gc_concs; NULL for CSV imports and datasets from before the
+    # column). Only GENERIC_DATA_TYPE changes how the dataset is handled.
+    data_type: str | None = Field(default=None, max_length=16)
 
     substances: list["Substance"] = Relationship(
         back_populates="datasets",
@@ -141,6 +147,44 @@ class QaBlock(SQLModel, table=True):
             for key in QA_FIELD_KEYS
             if getattr(self, key) is not None
         }
+
+
+# Dataset.data_type of the datasets of other instruments than gas chromatographs
+# (avoca NasDataType.GENERIC)
+GENERIC_DATA_TYPE = "generic"
+# The variable of the data columns of a generic dataset: "<name>.value"
+GENERIC_VARIABLE = "value"
+
+
+class DatasetVariable(SQLModel, table=True):
+    """A NAS variable of a dataset of another instrument than a gas chromatograph
+    (`Dataset.data_type` generic), stored as the data column
+    "<substance>.value".
+
+    What tells the variable apart in a file, kept to recognise it in the next
+    files (their titles may differ) and to write it back: component name,
+    characteristics (e.g. wavelength, filter spot), statistics and matrix. Its
+    other metadata (detection limit...) is in `DatasetMetadata`.
+    """
+
+    __table_args__ = (
+        UniqueConstraint("dataset_id", "substance", name="uq_datasetvariable_name"),
+    )
+
+    id: int | None = Field(primary_key=True, default=None)
+    dataset_id: int = Field(foreign_key="dataset.id", index=True)
+    # Name of the column in the app (the title of the first file, `_` -> `-`)
+    substance: str = Field(max_length=SUBSTANCES_MAX_LEN)
+    # Order of the variable in the last file imported
+    position: int = Field(default=0)
+    comp_name: str = Field(max_length=128)
+    # Title in the last file imported (None if it had none)
+    title: str | None = Field(default=None, max_length=SUBSTANCES_MAX_LEN)
+    unit: str | None = Field(default=None, max_length=64)
+    statistics: str | None = Field(default=None, max_length=64)
+    matrix: str | None = Field(default=None, max_length=64)
+    # {type: value} as JSON, e.g. {"Wavelength": 370.0, "Location": "filter spot 1"}
+    characteristics: str = Field(default="{}", sa_type=Text)
 
 
 class DatasetMetadata(SQLModel, table=True):
