@@ -19,7 +19,7 @@ from ..dataset_storage import (
     set_station_metadata,
 )
 from ..db import get_db
-from ..models import Dataset, Institution, Person, Station
+from ..models import GENERIC_DATA_TYPE, Dataset, Institution, Person, Station
 from ..ebas_masterdata import (
     dependent_suggestions,
     descriptions,
@@ -238,6 +238,34 @@ class DatasetMetadataUpdate(BaseModel):
     submitter: list[int] = []
 
 
+def _generic_matrix_errors(
+    db: Session, dataset: Dataset, rows: list, row_indexes: list[int]
+) -> list[dict]:
+    """The changes of the matrix of a generic dataset, refused: the matrix of
+    each variable is part of what the variable is, set at import (see
+    generic_nas), and written with it in the NAS export."""
+    stored = {
+        (substance, variable): value
+        for substance, variable, key, value in get_dataset_metadata(db, dataset.id)
+        if key == "matrix"
+    }
+    message = (
+        "The matrix of a dataset imported from NAS files of any kind is set by "
+        "its files: it can't be changed"
+    )
+    errors = []
+    kept = set()
+    for (substance, variable, key, value), index in zip(rows, row_indexes):
+        if key != "matrix":
+            continue
+        kept.add((substance, variable))
+        if stored.get((substance, variable)) != value:
+            errors.append({"index": index, "message": message})
+    if set(stored) - kept:
+        raise HTTPException(status_code=400, detail=f"{message} (nor removed)")
+    return errors
+
+
 @router.post("/Manage/SaveDatasetMetadata")
 def save_dataset_metadata(
     update: DatasetMetadataUpdate,
@@ -262,6 +290,7 @@ def save_dataset_metadata(
 
     columns = set(list_dataset_columns(db, dataset))
     rows = []
+    row_indexes = []
     errors = []
     for index, item in enumerate(update.values):
         try:
@@ -276,6 +305,9 @@ def save_dataset_metadata(
             errors.append({"index": index, "message": str(ex)})
             continue
         rows.append((item.substance, item.variable if is_column else None, item.key, value))
+        row_indexes.append(index)
+    if dataset.data_type == GENERIC_DATA_TYPE:
+        errors.extend(_generic_matrix_errors(db, dataset, rows, row_indexes))
 
     qa_blocks = []
     qa_errors = []

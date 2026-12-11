@@ -45,7 +45,7 @@ from ..dataset_storage import (
 )
 from ..db import get_db
 from ..ebas_masterdata import footprint_station_code
-from ..generic_nas import variable_label
+from ..generic_nas import means_missing, variable_label
 from ..models import (
     GENERIC_DATA_TYPE,
     INSTRUMENT_SUBSTANCE,
@@ -430,10 +430,16 @@ def get_variables_for_dataset(
     )
 
 
-def _flag_substance(dataset: Dataset, substance: str | None) -> str | None:
+def _flag_substance(dataset: Dataset, substance: str | None, flag: int) -> str | None:
     """The substance a flag set on `substance` is stored for: None (the whole
-    row) for the instrument variables of a generic dataset, see generic_nas."""
-    if dataset.data_type == GENERIC_DATA_TYPE and substance == INSTRUMENT_SUBSTANCE:
+    row) for the instrument variables of a generic dataset, but for the flags
+    meaning missing (a missing pressure doesn't make the row missing), see
+    generic_nas."""
+    if (
+        dataset.data_type == GENERIC_DATA_TYPE
+        and substance == INSTRUMENT_SUBSTANCE
+        and not means_missing(flag)
+    ):
         return None
     return substance
 
@@ -596,7 +602,7 @@ def set_flags_on_points(
             (
                 None
                 if flagAllSubstances
-                else _flag_substance(dataset_of_id[dataset_id], point.substance),
+                else _flag_substance(dataset_of_id[dataset_id], point.substance, flag),
                 datetime_to_epoch_seconds(point.dt),
             )
             for point in dataset_points
@@ -656,7 +662,9 @@ def set_flags_on_date_range(
         raise HTTPException(
             status_code=400, detail="The end must be after the start (it is excluded)"
         )
-    row_substance = None if allSubstances else _flag_substance(dataset, substance)
+    row_substance = (
+        None if allSubstances else _flag_substance(dataset, substance, flag)
+    )
 
     metadata = MetaData()
     flag_table = _get_annotation_table(dataset_id, metadata, DataType.FLAG)

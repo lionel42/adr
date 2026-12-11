@@ -25,6 +25,10 @@ Flags the file gives all the substances of a row (e.g. one shared flag column)
 are stored once for the whole row (avoca `split_row_flags`), when the file has
 all the variables of the dataset. The flags of the `instrument` variables apply
 to the whole row too (an instrument problem invalidates all its measurements).
+
+Export (`set_generic_dataframe`): a NAS variable per stored variable, written
+from what it was read as (component, title, unit, characteristics, statistics,
+matrix), each with the flags of its substance (and of its row).
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from avoca.bindings.ebas_generic import (
     VALUE,
     NasColumn,
     nas_to_dataframe,
+    set_dataframe_generic,
     split_row_flags,
 )
 from ebas.domain.basic_domain_logic.flags import get_flag_summary
@@ -264,7 +269,7 @@ def name_variables(
 
 
 @lru_cache(maxsize=None)
-def _means_missing(code: int) -> bool:
+def means_missing(code: int) -> bool:
     """Whether an EBAS flag code means the value is missing (999, 980...)."""
     try:
         return bool(get_flag_summary((code,), want_issues=False)[2])
@@ -276,9 +281,9 @@ def _merged_codes(cells: tuple[tuple[int, ...], ...]) -> tuple[int, ...]:
     """The codes of a substance from the codes of its variables: all the codes,
     those meaning missing only if all the variables have them."""
     missing = set.intersection(
-        *({code for code in codes if _means_missing(code)} for codes in cells)
+        *({code for code in codes if means_missing(code)} for codes in cells)
     )
-    others = {code for codes in cells for code in codes if not _means_missing(code)}
+    others = {code for codes in cells for code in codes if not means_missing(code)}
     return tuple(sorted(missing | others))
 
 
@@ -314,7 +319,7 @@ def _substance_flags(
             if codes is None:
                 codes = merged_of[row] = _merged_codes(row)
                 kept = {
-                    tuple(code for code in cell if not _means_missing(code))
+                    tuple(code for code in cell if not means_missing(code))
                     for cell in row
                 }
                 differ = differ or len(kept) > 1
@@ -322,7 +327,7 @@ def _substance_flags(
                     code
                     for cell in row
                     for code in cell
-                    if _means_missing(code) and code != MISSING_FLAG
+                    if means_missing(code) and code != MISSING_FLAG
                 }.difference(codes)
                 if lost:
                     dropped.setdefault(substance, set()).update(lost)
@@ -366,7 +371,7 @@ def _move_instrument_flags(
         key = (tuple(row_codes), tuple(codes))
         split = split_of.get(key)
         if split is None:
-            moved = {code for code in codes if not _means_missing(code)}
+            moved = {code for code in codes if not means_missing(code)}
             split = split_of[key] = (
                 tuple(sorted(moved.union(row_codes))),
                 tuple(code for code in codes if code not in moved),
@@ -472,3 +477,76 @@ def read_generic_file(
         variables=variables,
         notes=notes,
     )
+
+
+
+def check_generic_columns(df: pd.DataFrame, variables: list[DatasetVariable]) -> None:
+    """Raise ValueError if the data columns of a generic dataset (`df` of
+    `dataset_storage.read_dataset`) and its stored variables don't match (a
+    dataset imported before the variables were stored)."""
+    data_columns = {
+        column
+        for column in df.columns
+        if column[0] != "-" and column[1] != "flag"
+    }
+    stored = {(variable.substance, variable.variable) for variable in variables}
+    unknown = sorted(data_columns - stored)
+    without_data = sorted(stored - data_columns)
+    if unknown or without_data:
+        raise ValueError(
+            "The data columns and the variables of the dataset don't match "
+            "(remove the dataset and import its NAS files again): "
+            + ", ".join(
+                [f"{s}.{v} has no variable" for s, v in unknown]
+                + [f"{s}.{v} has no data" for s, v in without_data]
+            )
+        )
+
+
+def set_generic_dataframe(
+    nas: EbasNasaAmes,
+    df: pd.DataFrame,
+    df_flags: pd.DataFrame,
+    variables: list[DatasetVariable],
+) -> list[tuple[str, str]]:
+    """Put the data of a generic dataset into `nas` (whose global metadata is
+    set), a NAS variable per stored variable, in their order (avoca
+    `set_dataframe_generic`), each with the flags of its substance.
+
+    `df`, `df_flags`: as `dataset_storage.read_dataset` gives them for the
+    export. Returns the (substance, variable) column of each NAS variable, for
+    their metadata (`nas_metadata.apply_metadata`). Raises ValueError if data
+    columns and variables don't match (`check_generic_columns`).
+    """
+    check_generic_columns(df, variables)
+    columns: dict[str, NasColumn] = {}
+    data = {}
+    flags = {}
+    for variable in variables:
+        name = _column(variable)
+        columns[name] = NasColumn(
+            name=name,
+            title=variable.title,
+            comp_name=variable.comp_name,
+            unit=variable.unit,
+            characteristics=json.loads(variable.characteristics),
+        )
+        data[(name, VALUE)] = df[(variable.substance, variable.variable)]
+        flags[name] = df_flags[variable.substance]
+    data[("-", "start_datetime")] = df[("-", "datetime_start")]
+    data[("-", "end_datetime")] = df[("-", "datetime_end")]
+
+    metadatas = set_dataframe_generic(
+        nas,
+        pd.DataFrame(data, index=df.index),
+        columns,
+        ebas_flags=pd.DataFrame(flags, index=df.index, dtype=object),
+    )
+    # What tells the variables apart, also when not stored as their metadata
+    for variable in variables:
+        metadata = metadatas[_column(variable)]
+        for key in ("matrix", "statistics"):
+            value = getattr(variable, key)
+            if value and value != nas.metadata.get(key):
+                metadata[key] = value
+    return [(variable.substance, variable.variable) for variable in variables]

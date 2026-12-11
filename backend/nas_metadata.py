@@ -277,16 +277,28 @@ def qa_blocks_from_nas(
     return result
 
 
-def apply_qa_blocks(nas: EbasNasaAmes, blocks: list[QaBlockValues]) -> None:
+def _var_index_of(
+    nas: EbasNasaAmes, columns: list[tuple[str, str] | None] | None
+) -> dict[tuple[str, str], int]:
+    """The index of the variable of each (substance, variable) column of the app
+    in a NAS object. `columns`: the column of each variable, by default those of
+    a gas chromatograph file (`gc_variable_columns`)."""
+    if columns is None:
+        columns = gc_variable_columns(nas)
+    return {column: index for index, column in enumerate(columns) if column is not None}
+
+
+def apply_qa_blocks(
+    nas: EbasNasaAmes,
+    blocks: list[QaBlockValues],
+    columns: list[tuple[str, str] | None] | None = None,
+) -> None:
     """Set QA blocks on a NAS object: the global ones numbered QA1, QA2... in their
     order; a column block overriding one gets its number, other column blocks the
     numbers after the global ones. Blocks of columns that are not exported are
-    skipped. Call after the data is set (like `apply_metadata`)."""
-    var_index_of = {
-        _column_of(column): index
-        for index, column in enumerate(nas_variable_columns(nas))
-        if column is not None
-    }
+    skipped. Call after the data is set (like `apply_metadata`). `columns`: the
+    column of each variable, see `_var_index_of`."""
+    var_index_of = _var_index_of(nas, columns)
     number_of = {}
     for index, block in enumerate(blocks):
         if block.substance is None:
@@ -353,18 +365,17 @@ def metadata_from_nas(
 
 
 def apply_metadata(
-    nas: EbasNasaAmes, rows: list[tuple[str | None, str | None, str, str]]
+    nas: EbasNasaAmes,
+    rows: list[tuple[str | None, str | None, str, str]],
+    columns: list[tuple[str, str] | None] | None = None,
 ) -> None:
     """Set (substance, variable, key, text) rows on a NAS object.
 
     Call after the data is set (avoca `set_dataframe`): column values go to the
     variables of their column. Values of columns that are not exported are skipped.
+    `columns`: the column of each variable, see `_var_index_of`.
     """
-    var_index_of = {
-        _column_of(column): index
-        for index, column in enumerate(nas_variable_columns(nas))
-        if column is not None
-    }
+    var_index_of = _var_index_of(nas, columns)
     for substance, variable, key, text in rows:
         var_index = None
         if substance is not None:

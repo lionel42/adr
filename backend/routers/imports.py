@@ -29,6 +29,7 @@ from ..db import get_db
 from ..generic_nas import read_generic_file
 from ..models import DATASET_NAME_MAX_LEN, GENERIC_DATA_TYPE, PERSON_ROLES, Dataset
 from ..nas_metadata import (
+    FIELDS,
     STATION_KEYS,
     metadata_from_nas,
     nas_metadata_columns,
@@ -435,6 +436,10 @@ def import_nas(
 
         # Station values only fill in what the station doesn't have yet
         rows = metadata_from_nas(nas, columns)
+        if generic:
+            # The unit of a variable is stored with it (DatasetVariable), and
+            # can't be edited for a single column
+            rows = [row for row in rows if row[0] is None or FIELDS[row[2]].per_column]
         set_station_metadata(
             db,
             station,

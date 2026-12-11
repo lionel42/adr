@@ -540,14 +540,248 @@ def test_name_variables_refuses_a_column_differing_only_by_case():
         name_variables([_variable("ebc", Wavelength=370.0)], stored)
 
 
-def test_nas_export_not_available_yet(admin_client: TestClient, session: Session):
-    """Until the generic export exists: refused with a message, not a crash."""
+def _export_nas(client: TestClient, dataset_id: int) -> str:
+    response = client.get("/ExportData/ExportNASAAMES", params={"dataset_id": dataset_id})
+    assert response.status_code == 200, response.text
+    return response.text
+
+
+def _read(text: str):
+    from io import StringIO
+
+    from ebas.io.file.nasa_ames import EbasNasaAmes
+
+    nas = EbasNasaAmes()
+    nas.read(StringIO(text))
+    return nas
+
+
+def _persons(nas, role: str) -> list[tuple]:
+    return [(p.PS_LAST_NAME, p.PS_FIRST_NAME) for p in nas.metadata[role]]
+
+
+def test_nas_export_writes_the_file_back(admin_client: TestClient, session: Session):
+    """Import, export: the same variables (metadata, characteristics), values,
+    flags and times."""
+    from avoca.testing.nas import assert_same_file_content
+
     dataset = _import_ae33(admin_client, session)
+    exported = _read(_export_nas(admin_client, dataset.id))
+    original = _read(AE33_FILE.read_text())
+
+    # The test file has its person twice as originator and submitter: once in
+    # the app
+    for role in ("originator", "submitter"):
+        assert _persons(exported, role) == [("Simulated", "Data")]
+        assert set(_persons(original, role)) == {("Simulated", "Data")}
+        exported.metadata[role] = original.metadata[role]
+    # The time the file is written
+    exported.metadata["creation_time"] = original.metadata["creation_time"]
+    assert_same_file_content(original, exported)
+
+
+def test_nas_export_with_flags_of_the_qa_tool(
+    admin_client: TestClient, session: Session
+):
+    """A flag of a wavelength goes to all its variables, a flag of the
+    instrument to all the variables (one flag column when they are the same)."""
+    from avoca.bindings.ebas_generic import nas_to_dataframe
+
+    dataset = _import_ae33(admin_client, session)
+    for minute, substance, flag in [(30, "370nm", 652), (31, "instrument", 659)]:
+        time = (START + pd.Timedelta(minutes=minute)).strftime("%Y%m%d%H%M%S")
+        response = admin_client.post(
+            "/QATool/SetFlagsOnPoints",
+            data={"pointIds": f"{time}_{substance}_{dataset.id}", "flag": flag},
+        ).json()
+        assert response["success"] is True, response
+
+    _, flags, columns = nas_to_dataframe(_read(_export_nas(admin_client, dataset.id)))
+    wavelength_370 = {
+        name
+        for name, column in columns.items()
+        if column.characteristics.get("Wavelength") == 370.0
+    }
+    assert len(wavelength_370) == 9
+    for name in columns:
+        assert flags.at[30, name] == ((652,) if name in wavelength_370 else ())
+        assert flags.at[31, name] == (659,)
+        assert flags.at[9, name] == (659,)
+
+
+def test_qa_tool_missing_flag_of_the_instrument_only_for_the_instrument(
+    admin_client: TestClient, session: Session
+):
+    """A flag meaning missing set on the instrument stays on it (a missing
+    pressure doesn't make the row missing), also in the export."""
+    from avoca.bindings.ebas_generic import nas_to_dataframe
+
+    dataset = _import_ae33(admin_client, session)
+    time = (START + pd.Timedelta(minutes=32)).strftime("%Y%m%d%H%M%S")
+    response = admin_client.post(
+        "/QATool/SetFlagsOnPoints",
+        data={"pointIds": f"{time}_instrument_{dataset.id}", "flag": 980},
+    ).json()
+    assert response["success"] is True, response
+    rows = [row for row in _flag_rows(session, dataset.id) if row[1] == _epoch(32)]
+    assert rows == [("instrument", _epoch(32), 980)]
+
+    df, flags, columns = nas_to_dataframe(_read(_export_nas(admin_client, dataset.id)))
+    instrument = {
+        variable.title
+        for variable in _variables(session, dataset.id).values()
+        if variable.substance == "instrument"
+    }
+    assert instrument
+    for name in columns:
+        if name in instrument:
+            assert flags.at[32, name] == (980,)
+        else:
+            assert flags.at[32, name] == ()
+            assert not pd.isna(df.at[32, (name, "value")])
+
+
+def test_nas_export_of_the_matrix_and_statistics_of_a_variable(
+    admin_client: TestClient, session: Session
+):
+    """The matrix and statistics of a variable, differing from the global ones,
+    are written with it."""
+    dataset = _import_ae33(admin_client, session)
+    variable = _variables(session, dataset.id)[("370nm", "equivalent_black_carbon")]
+    variable.matrix = "pm10"
+    variable.statistics = "percentile:84.13"
+    session.add(variable)
+    session.commit()
+
+    from avoca.bindings.ebas_generic import nas_to_dataframe
+
+    nas = _read(_export_nas(admin_client, dataset.id))
+    assert nas.metadata.matrix == "aerosol"
+    assert nas.metadata.statistics == "arithmetic mean"
+    _, _, columns = nas_to_dataframe(nas)
+    written = {
+        (column.metadata.get("matrix"), column.metadata.get("statistics"))
+        for column in columns.values()
+        if column.comp_name == variable.comp_name
+        and column.characteristics == json.loads(variable.characteristics)
+    }
+    assert written == {("pm10", "percentile:84.13")}
+
+
+def test_matrix_of_a_generic_dataset_not_changed(
+    admin_client: TestClient, session: Session
+):
+    """The matrix of the variables is set by the files: refused."""
+    dataset = _import_ae33(admin_client, session)
+    values = [
+        {"substance": row.substance, "variable": row.variable, "key": row.key, "value": row.value}
+        for row in session.exec(
+            select(DatasetMetadata).where(DatasetMetadata.dataset_id == dataset.id)
+        )
+    ]
+
+    def save(values):
+        return admin_client.post(
+            "/Manage/SaveDatasetMetadata",
+            json={"dataset_id": dataset.id, "values": values, "qa_blocks": []},
+        )
+
+    response = save(values)
+    assert response.status_code == 200, response.text
+    index = next(
+        i for i, value in enumerate(values) if value["key"] == "matrix" and not value["substance"]
+    )
+    changed = [dict(value) for value in values]
+    changed[index]["value"] = "pm10"
+    response = save(changed)
+    assert response.status_code == 400
+    assert [error["index"] for error in response.json()["errors"]] == [index]
+    response = save([value for value in values if value["key"] != "matrix"])
+    assert response.status_code == 400
+    assert "nor removed" in response.json()["message"]
+
+
+def test_nas_export_with_too_many_flags(admin_client: TestClient, session: Session):
+    """Refused for the flags, not for the metadata."""
+    dataset = _import_ae33(admin_client, session)
+    time = (START + pd.Timedelta(minutes=9)).strftime("%Y%m%d%H%M%S")
+    for flag in (652, 653, 654, 655, 656):
+        admin_client.post(
+            "/QATool/SetFlagsOnPoints",
+            data={"pointIds": f"{time}_370nm_{dataset.id}", "flag": flag},
+        )
     response = admin_client.get(
         "/ExportData/ExportNASAAMES", params={"dataset_id": dataset.id}
     )
     assert response.status_code == 400
-    assert "not available yet" in response.json()["message"]
+    assert "metadata" not in response.json()["message"]
+
+
+def test_nas_export_of_a_dataset_without_data(
+    admin_client: TestClient, session: Session
+):
+    from sqlalchemy import text
+
+    dataset = _import_ae33(admin_client, session)
+    session.exec(text(f"DELETE FROM {dataset.table_name}"))
+    session.commit()
+    response = admin_client.get(
+        "/ExportData/ExportNASAAMES", params={"dataset_id": dataset.id}
+    )
+    assert response.status_code == 400
+    assert response.json()["message"] == "The dataset has no data to export"
+
+
+def test_nas_export_imported_again_changes_nothing(
+    admin_client: TestClient, session: Session
+):
+    """The exported file goes back into its dataset (same station, dates):
+    same data, flags and variables."""
+    dataset = _import_ae33(admin_client, session)
+    time = (START + pd.Timedelta(minutes=30)).strftime("%Y%m%d%H%M%S")
+    admin_client.post(
+        "/QATool/SetFlagsOnPoints",
+        data={"pointIds": f"{time}_370nm_{dataset.id}", "flag": 652},
+    )
+    data = pd.read_sql_table(dataset.table_name, con=session.get_bind())
+    flags = _flag_rows(session, dataset.id)
+    variables = {
+        key: (v.comp_name, v.title, v.unit, v.statistics, v.matrix, v.characteristics)
+        for key, v in _variables(session, dataset.id).items()
+    }
+
+    exported = _export_nas(admin_client, dataset.id)
+    assert _import_ae33(admin_client, session, exported.encode()).id == dataset.id
+
+    session.expire_all()
+    again = pd.read_sql_table(dataset.table_name, con=session.get_bind())
+    pd.testing.assert_frame_equal(
+        again.sort_values("dt_start", ignore_index=True)[data.columns],
+        data.sort_values("dt_start", ignore_index=True),
+    )
+    assert _flag_rows(session, dataset.id) == flags
+    assert {
+        key: (v.comp_name, v.title, v.unit, v.statistics, v.matrix, v.characteristics)
+        for key, v in _variables(session, dataset.id).items()
+    } == variables
+
+
+def test_nas_export_of_variables_not_stored(admin_client: TestClient, session: Session):
+    """A data column without its variable (imported before they were stored):
+    refused with a message."""
+    dataset = _import_ae33(admin_client, session)
+    for variable in session.exec(
+        select(DatasetVariable).where(DatasetVariable.substance == "aerosol")
+    ):
+        session.delete(variable)
+    session.commit()
+    response = admin_client.get(
+        "/ExportData/ExportNASAAMES", params={"dataset_id": dataset.id}
+    )
+    assert response.status_code == 400
+    assert "aerosol.biomass_burning_aerosol_fraction has no variable" in (
+        response.json()["message"]
+    )
 
 
 def test_csv_export_of_a_generic_dataset(admin_client: TestClient, session: Session):

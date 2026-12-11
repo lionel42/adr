@@ -12,12 +12,14 @@ from sqlmodel import Session
 from ..auth.permissions import PERM_QA, CurrentUser
 from ..dataset_storage import (
     get_dataset_metadata,
+    get_dataset_variables,
     get_qa_blocks,
     get_station_metadata,
     qa_blocks_as_values,
     read_dataset,
 )
 from ..db import get_db
+from ..generic_nas import check_generic_columns, set_generic_dataframe
 from ..models import (
     GENERIC_DATA_TYPE,
     Dataset,
@@ -194,16 +196,17 @@ def nas_missing_metadata_endpoint(
 def export_nasa_ames(
     dataset: Dataset = Depends(_dataset_for_export), db: Session = Depends(get_db)
 ) -> StreamingResponse:
-    if dataset.data_type == GENERIC_DATA_TYPE:
-        # TODO (AEROSOL_LEV0_PLAN step 5): avoca set_dataframe_generic
-        raise HTTPException(
-            status_code=400,
-            detail="The NAS export of datasets of other instruments than gas "
-            "chromatographs is not available yet: export it as CSV.",
-        )
-
+    generic = dataset.data_type == GENERIC_DATA_TYPE
     df, df_flags = read_dataset(db, dataset, for_export=True)
+    if df.empty:
+        raise HTTPException(status_code=400, detail="The dataset has no data to export")
     _check_end_times(df)
+    if generic:
+        variables = get_dataset_variables(db, dataset.id)
+        try:
+            check_generic_columns(df, variables)
+        except ValueError as ex:
+            raise HTTPException(status_code=400, detail=str(ex)) from ex
 
     nas = EbasNasaAmes()
     nas.metadata["station_code"] = dataset.station_code
@@ -219,18 +222,29 @@ def export_nasa_ames(
         # The global metadata first (only it applies without variables): the data
         # level, and the instrument type ebas-io checks level 0 variables against
         apply_metadata(nas, metadata_rows)
-        data_type = _nas_data_type(nas, df)
-        if data_type != NasDataType.GC_RAW:
-            df, df_flags = _concentrations(df, df_flags)
-        set_nas_dataframe(
-            nas,
-            df.rename(columns={"conc": "C"}, level=1),
-            ebas_flags=df_flags,
-            data_type=data_type,
-        )
+        # The column of the app of each NAS variable (None: gas chromatograph)
+        columns = None
+        if generic:
+            # Written as they were read: the data level doesn't change
+            try:
+                columns = set_generic_dataframe(nas, df, df_flags, variables)
+            except ValueError as ex:  # e.g. more than 5 flags on a point
+                raise HTTPException(status_code=400, detail=str(ex)) from ex
+        else:
+            data_type = _nas_data_type(nas, df)
+            if data_type != NasDataType.GC_RAW:
+                df, df_flags = _concentrations(df, df_flags)
+            set_nas_dataframe(
+                nas,
+                df.rename(columns={"conc": "C"}, level=1),
+                ebas_flags=df_flags,
+                data_type=data_type,
+            )
         # Then the metadata of the variables
-        apply_metadata(nas, metadata_rows)
-        apply_qa_blocks(nas, qa_blocks_as_values(get_qa_blocks(db, dataset.id)))
+        apply_metadata(nas, metadata_rows, columns)
+        apply_qa_blocks(
+            nas, qa_blocks_as_values(get_qa_blocks(db, dataset.id)), columns
+        )
     except ValueError as ex:
         raise HTTPException(status_code=400, detail=f"Invalid metadata: {ex}") from ex
 
