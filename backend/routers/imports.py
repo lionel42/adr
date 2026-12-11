@@ -241,7 +241,6 @@ def import_csv(
         logger.info(f"{df.head()}")
 
         substances = compounds_from_df(df)
-        validate_substance_names(substances)
 
         station_row, station_created = get_or_create_station(db, station)
         # The station's own code: the file name may differ in case
@@ -264,6 +263,9 @@ def import_csv(
                     f"Dataset '{existing.name}' has data of another instrument than "
                     "a gas chromatograph: import its NAS files, not a CSV file"
                 )
+        # After the check above: the CSV export of such a dataset has other names
+        validate_substance_names(substances)
+        if existing:
             dataset = existing
         else:
             dataset = Dataset(
@@ -364,6 +366,7 @@ def import_nas(
         row_flags = None
         # The column of the app of each variable of the file (None: GC default)
         columns = None
+        notes: list[str] = []
         if generic:
             generic_file = read_generic_file(
                 nas, get_dataset_variables(db, existing.id) if existing else []
@@ -373,6 +376,7 @@ def import_nas(
             row_flags = generic_file.row_flags
             substances = generic_file.substances
             columns = generic_file.columns
+            notes = generic_file.notes
         else:
             df, df_flags = nas_to_avoca(nas, ebas_flags=True)
             substances = compounds_from_df(df)
@@ -462,6 +466,7 @@ def import_nas(
         db.commit()
         return _json_response(
             f"NAS file imported as dataset '{dataset.name}' with id {dataset.id}"
+            + "".join(f". {note}" for note in notes)
         )
     except HTTPException:
         _discard_failed_import(db, new_dataset_id, new_station_code)

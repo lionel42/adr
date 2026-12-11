@@ -20,7 +20,6 @@ from ..dataset_storage import (
 from ..db import get_db
 from ..models import (
     GENERIC_DATA_TYPE,
-    GENERIC_VARIABLE,
     Dataset,
     Institution,
     Person,
@@ -106,6 +105,27 @@ def _nas_data_type(nas: EbasNasaAmes, df: pd.DataFrame) -> NasDataType:
     return NasDataType.GC_CONCS
 
 
+def _generic_columns_for_csv(
+    df: pd.DataFrame, df_flags: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The data and flags of a generic dataset as the CSV export writes them: a
+    column per variable, written as a concentration is
+    ("<substance>.<variable>-Value"), with the flags of its substance."""
+    data = {}
+    flags = {}
+    for substance, variable in df.columns:
+        if substance == "-":
+            data[(substance, variable)] = df[(substance, variable)]
+        elif variable != "flag":
+            name = f"{substance}.{variable}"
+            data[(name, "conc")] = df[(substance, variable)]
+            flags[name] = df_flags[substance]
+    return (
+        pd.DataFrame(data, index=df.index),
+        pd.DataFrame(flags, index=df_flags.index, dtype=object),
+    )
+
+
 @router.get("/ExportData/ExportCSV")
 def export_csv(
     dataset: Dataset = Depends(_dataset_for_export), db: Session = Depends(get_db)
@@ -113,8 +133,7 @@ def export_csv(
     # All the variables: the concentrations and e.g. the peak areas of level 0 data
     df, df_flags = read_dataset(db, dataset, for_export=True)
     if dataset.data_type == GENERIC_DATA_TYPE:
-        # The value of each column, written as concentrations are ("<name>-Value")
-        df = df.rename(columns={GENERIC_VARIABLE: "conc"}, level=1)
+        df, df_flags = _generic_columns_for_csv(df, df_flags)
 
     csv = StringIO()
 

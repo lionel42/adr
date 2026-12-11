@@ -152,14 +152,15 @@ class QaBlock(SQLModel, table=True):
 # Dataset.data_type of the datasets of other instruments than gas chromatographs
 # (avoca NasDataType.GENERIC)
 GENERIC_DATA_TYPE = "generic"
-# The variable of the data columns of a generic dataset: "<name>.value"
-GENERIC_VARIABLE = "value"
+# Substance of the variables of a generic dataset about the instrument (flows,
+# temperatures, status...): their flags apply to the whole rows (all substances)
+INSTRUMENT_SUBSTANCE = "instrument"
 
 
 class DatasetVariable(SQLModel, table=True):
     """A NAS variable of a dataset of another instrument than a gas chromatograph
     (`Dataset.data_type` generic), stored as the data column
-    "<substance>.value".
+    "<substance>.<variable>" (see `generic_nas.name_variables`).
 
     What tells the variable apart in a file, kept to recognise it in the next
     files (their titles may differ) and to write it back: component name,
@@ -168,13 +169,17 @@ class DatasetVariable(SQLModel, table=True):
     """
 
     __table_args__ = (
-        UniqueConstraint("dataset_id", "substance", name="uq_datasetvariable_name"),
+        UniqueConstraint(
+            "dataset_id", "substance", "variable", name="uq_datasetvariable_column"
+        ),
     )
 
     id: int | None = Field(primary_key=True, default=None)
     dataset_id: int = Field(foreign_key="dataset.id", index=True)
-    # Name of the column in the app (the title of the first file, `_` -> `-`)
+    # Column of the app: substance (e.g. the wavelength "370nm", or the matrix
+    # "instrument") and variable (component name, e.g. "equivalent_black_carbon")
     substance: str = Field(max_length=SUBSTANCES_MAX_LEN)
+    variable: str = Field(max_length=SUBSTANCES_MAX_LEN)
     # Order of the variable in the last file imported
     position: int = Field(default=0)
     comp_name: str = Field(max_length=128)

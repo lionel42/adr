@@ -41,7 +41,6 @@ from .models import (
     DatasetPerson,
     DatasetSubstanceLink,
     DatasetVariable,
-    GENERIC_VARIABLE,
     QA_FIELD_KEYS,
     SUBSTANCES_MAX_LEN,
     QaBlock,
@@ -898,14 +897,15 @@ def move_station_metadata(engine: Engine, station_keys: list[str]) -> None:
 # alphabetically, under their own name.
 VARIABLE_LABELS = {
     "conc": "Concentration",
+    # The main measurement of generic datasets (variables of a wavelength)
+    "equivalent_black_carbon": "Equivalent black carbon",
+    "aerosol_absorption_coefficient": "Absorption coefficient",
     "area": "Peak area",
     "rt": "Retention time",
     "w": "Peak width",
     "conc_calib": "Calibration concentration",
     "u_expanded": "Expanded uncertainty",
     "u_precision": "Precision",
-    # The only variable of the columns of a generic dataset
-    GENERIC_VARIABLE: "Value",
 }
 DEFAULT_VARIABLE = "conc"
 
@@ -1268,7 +1268,8 @@ def _ebas_flags_to_db(
 
 
 def get_dataset_variables(db: Session, dataset_id: int) -> list[DatasetVariable]:
-    """The NAS variables of a generic dataset, in the order of the last file."""
+    """The NAS variables of a generic dataset, in the order of the last file
+    (then of their first import)."""
     return list(
         db.exec(
             select(DatasetVariable)
@@ -1282,10 +1283,10 @@ def save_dataset_variables(
     db: Session, dataset_id: int, variables: list[DatasetVariable]
 ) -> None:
     """Store the variables of an imported file (`position`: their order in it):
-    a variable already stored (same substance) is updated, others added.
+    a variable already stored (same column) is updated, others added.
     Variables the file doesn't have are kept. Does not commit."""
     stored = {
-        variable.substance: variable
+        (variable.substance, variable.variable): variable
         for variable in get_dataset_variables(db, dataset_id)
     }
     fields = (
@@ -1298,7 +1299,7 @@ def save_dataset_variables(
         "characteristics",
     )
     for variable in variables:
-        row = stored.get(variable.substance)
+        row = stored.get((variable.substance, variable.variable))
         if row is None:
             variable.dataset_id = dataset_id
             db.add(variable)

@@ -78,6 +78,9 @@ def upgrade_schema(engine: Engine) -> None:
             ):
                 # Earlier NAS imports stored values as JSON, unusable for the export
                 conn.execute(delete(table))
+            if table.name == "datasetvariable" and missing:
+                _recreate_dataset_variables(conn, table)
+                continue
             for col in missing:
                 if not col.nullable:
                     raise RuntimeError(f"Cannot add non-nullable column {col}")
@@ -88,6 +91,25 @@ def upgrade_schema(engine: Engine) -> None:
                         f"ADD COLUMN {quote(col.name)} {col_type}"
                     )
                 )
+
+
+def _recreate_dataset_variables(conn, table) -> None:
+    """The variables of generic datasets were first stored one per substance
+    (named by their title, column "<title>.value"), then grouped (see
+    generic_nas): the table is created again. The generic datasets imported
+    before have columns the next imports don't use: logged, to be removed and
+    imported again."""
+    datasets = conn.execute(
+        text("SELECT id, name FROM dataset WHERE data_type = 'generic'")
+    ).all()
+    table.drop(conn)
+    table.create(conn)
+    if datasets:
+        logger.warning(
+            "Variables of generic datasets stored the old way, removed: remove these "
+            "datasets and import their NAS files again: "
+            + ", ".join(f"{name} (id {dataset_id})" for dataset_id, name in datasets)
+        )
 
 
 def make_substance_names_case_sensitive(engine: Engine) -> None:

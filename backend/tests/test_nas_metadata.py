@@ -782,3 +782,63 @@ def test_reimport_doesnt_duplicate_qa_blocks_without_measure_id(
     )
     session.commit()
     assert len(_qa_blocks(session, dataset.id)) == 3
+
+
+def test_upgrade_schema_recreates_the_old_dataset_variables(tmp_path, caplog):
+    """The variables of generic datasets were first one per substance: the
+    table is created again (with its new unique constraint), the generic
+    datasets imported before are named."""
+    from datetime import UTC, datetime
+
+    from sqlmodel import Session, SQLModel
+
+    from ..models import Dataset
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    SQLModel.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE datasetvariable"))
+        conn.execute(
+            text(
+                "CREATE TABLE datasetvariable (id INTEGER PRIMARY KEY, dataset_id "
+                "INTEGER, substance VARCHAR(64), position INTEGER, comp_name "
+                "VARCHAR(128), title VARCHAR(64), unit VARCHAR(64), statistics "
+                "VARCHAR(64), matrix VARCHAR(64), characteristics TEXT, "
+                "CONSTRAINT uq_datasetvariable_name UNIQUE (dataset_id, substance))"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO datasetvariable (dataset_id, substance, position, "
+                "comp_name, characteristics) VALUES (1, 'ebc-w1', 0, 'ebc', '{}')"
+            )
+        )
+    with Session(engine) as session:
+        session.add(
+            Dataset(
+                id=1,
+                name="AE33",
+                station_code="CH0001G",
+                data_type="generic",
+                revision=datetime(2026, 12, 1, tzinfo=UTC),
+                start_date=datetime(2026, 11, 1, tzinfo=UTC),
+                creation_date=datetime(2026, 12, 1, tzinfo=UTC),
+            )
+        )
+        session.commit()
+
+    upgrade_schema(engine)
+    upgrade_schema(engine)  # nothing left to do
+
+    assert "AE33 (id 1)" in caplog.text
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM datasetvariable")).scalar() == 0
+        # Two variables of a substance
+        for variable in ("a", "b"):
+            conn.execute(
+                text(
+                    "INSERT INTO datasetvariable (dataset_id, substance, variable, "
+                    "position, comp_name, characteristics) "
+                    f"VALUES (1, '370nm', '{variable}', 0, 'ebc', '{{}}')"
+                )
+            )

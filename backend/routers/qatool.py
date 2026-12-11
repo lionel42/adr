@@ -36,6 +36,7 @@ from ..dataset_storage import (
     find_matching_flag,
     flag_points,
     get_annotations,
+    get_dataset_variables,
     get_station_metadata,
     list_dataset_substances,
     list_dataset_variables,
@@ -44,7 +45,13 @@ from ..dataset_storage import (
 )
 from ..db import get_db
 from ..ebas_masterdata import footprint_station_code
-from ..models import Dataset, DatasetMetadata
+from ..generic_nas import variable_label
+from ..models import (
+    GENERIC_DATA_TYPE,
+    INSTRUMENT_SUBSTANCE,
+    Dataset,
+    DatasetMetadata,
+)
 from ..quickstart import load_quickstart_entries
 from ..web import (
     _dataset_access_allowed,
@@ -400,10 +407,22 @@ def get_variables_for_dataset(
     """The variables each substance of a dataset can be plotted with, in order
     (concentration first): {substance: [{name, label}]}."""
     dataset = _get_dataset_for_reading(db, user, dataset_id)
+    labels = {}
+    if dataset.data_type == GENERIC_DATA_TYPE:
+        labels = {
+            (variable.substance, variable.variable): variable_label(
+                variable, VARIABLE_LABELS
+            )
+            for variable in get_dataset_variables(db, dataset.id)
+        }
     return JSONResponse(
         {
             substance: [
-                {"name": name, "label": VARIABLE_LABELS.get(name, name)}
+                {
+                    "name": name,
+                    "label": labels.get((substance, name))
+                    or VARIABLE_LABELS.get(name, name),
+                }
                 for name in names
             ]
             for substance, names in list_dataset_variables(db, dataset).items()
@@ -411,10 +430,19 @@ def get_variables_for_dataset(
     )
 
 
+def _flag_substance(dataset: Dataset, substance: str | None) -> str | None:
+    """The substance a flag set on `substance` is stored for: None (the whole
+    row) for the instrument variables of a generic dataset, see generic_nas."""
+    if dataset.data_type == GENERIC_DATA_TYPE and substance == INSTRUMENT_SUBSTANCE:
+        return None
+    return substance
+
+
 def _default_variable(db: Session, dataset: Dataset, substance: str) -> str | None:
     """The variable plotted when none is given: the concentration, else the
-    substance's first variable (e.g. the value of a generic dataset). None if
-    the substance has no variable."""
+    substance's first variable (e.g. the main quantity of a wavelength of a
+    generic dataset, see VARIABLE_LABELS). None if the substance has no
+    variable."""
     variables = list_dataset_variables(db, dataset).get(substance, [])
     if not variables:
         return None
@@ -562,10 +590,13 @@ def set_flags_on_points(
 
     now = datetime.now(UTC)
     flag_ids: list[str] = []
+    dataset_of_id = {dataset.id: dataset for dataset in datasets}
     for dataset_id, dataset_points in points_of_dataset.items():
         targets = [
             (
-                None if flagAllSubstances else point.substance,
+                None
+                if flagAllSubstances
+                else _flag_substance(dataset_of_id[dataset_id], point.substance),
                 datetime_to_epoch_seconds(point.dt),
             )
             for point in dataset_points
@@ -625,7 +656,7 @@ def set_flags_on_date_range(
         raise HTTPException(
             status_code=400, detail="The end must be after the start (it is excluded)"
         )
-    row_substance = None if allSubstances else substance
+    row_substance = None if allSubstances else _flag_substance(dataset, substance)
 
     metadata = MetaData()
     flag_table = _get_annotation_table(dataset_id, metadata, DataType.FLAG)
